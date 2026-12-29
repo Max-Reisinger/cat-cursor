@@ -17,15 +17,21 @@ float cone(float2 p, float2 a, float2 b, float ra, float rb) {
     return dot(w, float2(c, s)) - ra;
 }
 float smin(float a, float b, float k) { if (k < .01) return min(a, b); float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * .25; }
-float cover(float d, float aa) { return smoothstep(aa * 0.65, -aa * 0.65, d); }
+float cover(float d, float aa) { return 1.0 - smoothstep(-aa * 0.65, aa * 0.65, d); }
 float hash(float2 p) { return frac(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
-// Infinitely smooth (C^inf) convex leaf-ear SDF: exact envelope of circles with sinusoidal belly bulge.
+// Smooth convex leaf-ear SDF: envelope of circles with sinusoidal belly bulge, with fast bounding rejection.
 float leafR(float t, float ra, float rb, float bulge) {
     return lerp(ra, rb, t) + bulge * sin(3.14159265 * t) * (1.0 + 0.28 * (1.0 - t));
 }
 float leafCone(float2 p, float2 a, float2 b, float ra, float rb, float bulge, out float outT, out float outR) {
     float2 ba = b - a;
+    float dBound = cone(p, a, b, ra + bulge * 1.15, rb + bulge * 1.15);
+    if (dBound > 12.0) {
+        outT = clamp(dot(p - a, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
+        outR = leafR(outT, ra, rb, bulge);
+        return dBound;
+    }
     float bestT = 0.0, bestD = 1e6;
     [unroll] for (int k = 0; k <= 6; k++) {
         float t = float(k) / 6.0;
@@ -37,7 +43,7 @@ float leafCone(float2 p, float2 a, float2 b, float ra, float rb, float bulge, ou
     float c = lo + invPhi2 * (hi - lo), d1 = lo + invPhi * (hi - lo);
     float fc = length(p - (a + ba * c)) - leafR(c, ra, rb, bulge);
     float fd = length(p - (a + ba * d1)) - leafR(d1, ra, rb, bulge);
-    [unroll] for (int it = 0; it < 10; it++) {
+    [unroll] for (int it = 0; it < 7; it++) {
         if (fc < fd) {
             hi = d1; d1 = c; fd = fc;
             c = lo + invPhi2 * (hi - lo);
@@ -48,13 +54,16 @@ float leafCone(float2 p, float2 a, float2 b, float ra, float rb, float bulge, ou
             fd = length(p - (a + ba * d1)) - leafR(d1, ra, rb, bulge);
         }
     }
-    outT = fc < fd ? c : d1;
-    outR = leafR(outT, ra, rb, bulge);
-    return min(fc, fd);
+    float refT = fc < fd ? c : d1;
+    float refD = min(fc, fd);
+    if (refD < bestD) { bestD = refD; bestT = refT; }
+    outT = bestT;
+    outR = leafR(bestT, ra, rb, bulge);
+    return bestD;
 }
 
 float4 shade(float2 at) {
-    float s = u.view.x, aa = 1.45 / s;
+    float s = max(u.view.x, 1e-3), aa = 1.45 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
@@ -63,6 +72,7 @@ float4 shade(float2 at) {
     [loop] for (int i = 0; i < n; i++) {
         Prim q = pr[i];
         int part = int(q.info.x);
+        bool isBell = part == 0 && q.info.w > 1.5;
         float2 ba = q.b.xy - q.a.xy;
         float t, r, d;
         if (part == 8 && u.p3.z == 0) {
@@ -75,32 +85,47 @@ float4 shade(float2 at) {
         }
         D = smin(D, d, q.up.w);
         float z = lerp(q.a.z, q.b.z, t);
-        if (d < nearest) { nearest = d; near = i; nt = t; }
-        if (d < 0) {
+        if (d < nearest && (!isBell || nearest > 0)) { nearest = d; near = i; nt = t; }
+        if (d < 16.0 && (part <= 9 || part == 12)) {
+            float2 off = p - lerp(q.a.xy, q.b.xy, t);
+            float h = sqrt(max(r * r - dot(off, off), 0.0));
+            if (d < 0) {
+                float zz = z + h - (isBell ? 22.0 : 0.0);
+                if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / max(r, 1e-3); }
+            }
+            float3 ni = normalize(float3(off, h + 0.001));
+            float wn = exp(-max(d, -r * 0.5) * 0.22 + clamp(z * 0.03, -2.0, 2.0));
+            nSum += ni * wn; wSum += wn;
+        } else if (d < 0) {
             float2 off = p - lerp(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0));
             float zz = z + h;
-            if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / r; }
-        }
-        if (part <= 9 || part == 12) {
-            float2 off2 = p - lerp(q.a.xy, q.b.xy, t);
-            float h2 = sqrt(max(r * r - dot(off2, off2), 0.0));
-            float3 ni = normalize(float3(off2, h2 + 0.001));
-            float wn = exp(-max(d, -r * 0.5) * 0.22) * exp(clamp(z * 0.03, -2.0, 2.0));
-            nSum += ni * wn; wSum += wn;
+            if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / max(r, 1e-3); }
         }
         if (part == 2) { dh = smin(dh, d, 10.5); if (d < 4) headZ = max(headZ, z); }
         if ((part == 4 || part == 6) && t < 0.72 && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
         // The shadow lies on the ground, so it is as squashed as the ground is.
-        float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
+        float2 gy = float2(1, 2.1);
+        float srA = q.a.w * ((part == 8 && u.p3.z == 0) ? 0.92 : 0.85);
+        float srB = q.b.w * ((part == 8 && u.p3.z == 0) ? 0.92 : 0.85) + ((part == 8 && u.p3.z == 0) ? q.a.w * 0.10 : 0.0);
+        float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, srA, srB);
         S = smin(S, ds, 6); if (part == 7) contact = min(contact, ds);
     }
     if (best < -9e3) { win = near; wt = nt; }
     Prim w = pr[win];
     int part = int(w.info.x), pat = int(u.p1.x);
+    float3 sNrm = wSum > 1e-4 ? normalize(nSum / wSum) : nrm;
     float T = lerp(w.info.y, w.info.z, wt), dorsal = dot(nrm, w.up.xyz);
+    if (part == 0 && w.info.w > 1.5) {
+        Prim b0 = pr[0];
+        float2 bba = b0.b.xy - b0.a.xy;
+        float bt = clamp(dot(p - b0.a.xy, bba) / max(dot(bba, bba), 1e-3), 0.0, 1.0);
+        T = lerp(b0.info.y, b0.info.z, bt);
+        dorsal = dot(sNrm, b0.up.xyz);
+    }
     float3 vF = u.headF.xyz, vL = u.headL.xyz, vU = u.headU.xyz;
-    float2 hq = (p - u.headC.xy) / u.headC.w; float hh = 1 - dot(hq, hq);
+    float headR = max(u.headC.w, 1e-3);
+    float2 hq = (p - u.headC.xy) / headR; float hh = 1 - dot(hq, hq);
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
@@ -151,8 +176,7 @@ float4 shade(float2 at) {
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2;
             if (u.p3.z == 0) {
-                float earH = clamp((dot(p - u.headC.xy, vU.xy) / u.headC.w - 0.42) / 1.25, 0.0, 1.0);
-                float earGrad = smoothstep(-2.1, -6.0, d) * smoothstep(0.05, 0.42, earH) * smoothstep(1.06, 0.60, earH);
+                float earGrad = (1.0 - smoothstep(-6.0, -2.1, d)) * smoothstep(0.08, 0.44, T) * (1.0 - smoothstep(0.62, 0.96, T));
                 col = lerp(col, u.inner.rgb, earGrad * smoothstep(0.10, 0.42, vF.z));
             } else {
                 float low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
@@ -164,7 +188,6 @@ float4 shade(float2 at) {
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * lerp(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
     // Soft 3D plush velvet volume shading (continuous across head, ears, torso and legs)
-    float3 sNrm = wSum > 1e-4 ? normalize(nSum / wSum) : nrm;
     float headBlend = (isHead && hh > 0) ? smoothstep(0.0, 0.55, hh) * 0.55 : 0.0;
     float3 lightNrm = normalize(lerp(sNrm, hv, headBlend));
     float furLum = dot(col, float3(0.3, 0.59, 0.11));
@@ -173,7 +196,7 @@ float4 shade(float2 at) {
     float ndl = clamp(dot(lightNrm, lightDir), 0.0, 1.0);
     float dome = pow(ndl, 2.15);
     float edgeRim = pow(1.0 - clamp(lightNrm.z, 0.0, 1.0), 2.5) * smoothstep(-0.2, 0.65, lightNrm.y);
-    float ao = smoothstep(-2.8, -0.3, (p.y - u.headC.y) / u.headC.w);
+    float ao = smoothstep(-2.8, -0.3, (p.y - u.headC.y) / headR);
     if (part <= 9 || part == 12) {
         col *= lerp(float3(0.89, 0.87, 0.86), float3(1.04, 1.04, 1.03), 0.45 * ao + 0.55 * ndl);
         float3 velvet = float3(0.056, 0.060, 0.072) * (dome * 1.05 + edgeRim * 0.18) * darkBoost;
@@ -183,7 +206,9 @@ float4 shade(float2 at) {
     // Soft crease where the head or a leg overlaps the body
     if (!isHead && part != 8 && part < 10 && headZ > best - 4 && dh > 0 && dh < 2.4) {
         float sideTurn = smoothstep(0.18, 0.52, abs(vF.x));
-        float cheekMask = smoothstep(-0.10, 0.72, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -0.45))));
+        float2 toP = p - u.headC.xy;
+        float2 dirP = length(toP) > 1e-3 ? normalize(toP) : float2(0.0, -1.0);
+        float cheekMask = smoothstep(-0.10, 0.72, dot(dirP, normalize(float2(-vF.x, -0.45))));
         col = lerp(col, u.lineC.rgb, cover(abs(dh - 0.55) - 0.28, aa) * 0.72 * smoothstep(0.08, 0.38, vF.z) * cheekMask * sideTurn);
     }
     if (part < 7 && !isHead && legZ + 2 > best && dl < 2.0 && u.headU.y > 0.2) col = lerp(col, u.lineC.rgb, cover(abs(dl - 0.45) - 0.22, aa) * 0.40);
@@ -191,8 +216,10 @@ float4 shade(float2 at) {
     // Face
     if (isHead && hh > 0 && f > 0) {
         bool catFace = u.p3.z == 0;
-        float es = (catFace ? 0.305 : 0.245) * u.p2.w, ex = catFace ? 0.42 : 0.43, ey = catFace ? -0.07 : 0.03;
-        float2 e = float2(abs(l) - ex, uu - ey) / es; float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
+        float es = max(0.05, (catFace ? 0.305 : 0.245) * u.p2.w);
+        float ex = catFace ? max(0.42, es * 1.12 + 0.06) : max(0.43, es * 1.10 + 0.06);
+        float ey = catFace ? -0.07 : 0.03;
+        float2 e = float2(abs(l) - ex, uu - ey) / es; float fw = max(aa / headR / es * 1.1 / max(.3, abs(f)), .02);
         if (abs(l) < 1) {
             int mode = int(u.p1.z); float open = u.p1.w;
             if (mode == 0 && open < .25) mode = 2;
@@ -251,8 +278,8 @@ float4 shade(float2 at) {
     }
 
     float inside = cover(D, aa), ow = u.p1.y, rim = cover(D - ow, aa);
-    float shadow = u.p3.x * (.85 * smoothstep(9.0, -12.0, S) + .75 * smoothstep(8.0, -5.0, contact));
-    float halo = .10 * smoothstep(ow + 3.5, ow, D);                             // keeps the white edge readable on white pages
+    float shadow = u.p3.x * (.85 * (1.0 - smoothstep(-12.0, 9.0, S)) + .75 * (1.0 - smoothstep(-5.0, 8.0, contact)));
+    float halo = .10 * (1.0 - smoothstep(ow, ow + 3.5, D));                     // keeps the white edge readable on white pages
     float4 c = float4(0, 0, 0, max(shadow, halo));
     c = c * (1 - rim) + float4(u.outline.rgb, 1) * rim;
     c = c * (1 - inside) + float4(col, 1) * inside;
@@ -261,6 +288,6 @@ float4 shade(float2 at) {
 // Coat markings have hard edges, so pixels where the colour changes are drawn from four samples.
 float4 fs(float4 pos : SV_Position) : SV_Target {
     float4 c = shade(pos.xy); float4 e = fwidth(c);
-    if (max(max(e.x, e.y), max(e.z, e.w)) < .035) return c;
+    if (max(max(e.x, e.y), max(e.z, e.w)) < .055) return c;
     return (shade(pos.xy + float2(-.125, -.375)) + shade(pos.xy + float2(.375, -.125)) + shade(pos.xy + float2(-.375, .125)) + shade(pos.xy + float2(.125, .375))) * .25;
 }

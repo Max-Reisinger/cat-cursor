@@ -18,7 +18,7 @@ sealed class Style
     public string fur = "0C0D11", fur2 = "2A2A2A", eye = "F9BE38", pupil = "07080A";
     public float pupilSize = 0.72f, eyeSize = 1;
     public string outline = "FFFFFF";
-    public float outlineWidth = 1.12f;
+    public float outlineWidth = 1;
     public string inner = "3C2A30";
     public bool nose = false;
     public string accent = "E5B437";

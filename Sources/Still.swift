@@ -21,11 +21,20 @@ enum Still {
         return c.makeImage()
     }
 
+    private static func extraPad(_ s: Style, _ h: Float, _ e: Float, _ o: Float) -> CGFloat {
+        guard s.animal == .cat else { return 0 }
+        let dh = max(Float(0), s.head - 1) * h
+        let de = max(Float(0), s.ears - 1) * e
+        let dw = max(Float(0), s.outlineWidth - 1) * o
+        return CGFloat(dh + de + dw)
+    }
+
     /// Just the head, for icons.
     static func head(_ s: Style, px: CGFloat) -> CGImage? {
         if s.animal == .picture { return Sticker.image(s) }
-        let tall: CGFloat = s.animal == .bunny ? 106 : 78, side = tall
-        return image(s, act: .sit, heading: -1.75, scale: px / side, crop: CGRect(x: 120 - side / 2, y: 58 + 34, width: side, height: side), shadow: 0) { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0 }
+        let extra = extraPad(s, 18, 16, 6)
+        let tall: CGFloat = (s.animal == .bunny ? 106 : 82) + extra, side = tall
+        return image(s, act: .sit, heading: -1.75, scale: px / side, crop: CGRect(x: 120 - side / 2, y: 58 + 30 - extra * 0.15, width: side, height: side), shadow: 0) { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0 }
     }
 
     /// The head in a round badge. Its middle is the picture's middle, so text beside it lines up.
@@ -35,7 +44,8 @@ enum Still {
         c.addEllipse(in: r); c.clip(); c.setFillColor(NSColor(hex: look.badge).cgColor); c.fill(r)
         if s.animal == .picture { if let i = Sticker.image(s) { c.draw(i, in: r.insetBy(dx: r.width * 0.12, dy: r.width * 0.12)) } }
         else {
-            let side: CGFloat = s.animal == .bunny ? 124 : 96, y: CGFloat = s.animal == .bunny ? 78 : 74
+            let extra = extraPad(s, 20, 18, 6)
+            let side: CGFloat = (s.animal == .bunny ? 124 : 98) + extra, y: CGFloat = (s.animal == .bunny ? 78 : 72) - extra * 0.12
             if let i = image(s, act: .sit, heading: -1.75, scale: CGFloat(px) / side, crop: CGRect(x: 120 - side / 2, y: y, width: side, height: side), shadow: 0, tweak: { $0.headPitch = 0.3; $0.headRoll = 0.1; $0.eyeOpen = 1; $0.earBack = 0; $0.tailSide = 0; $0.tailUp = 0 }) { c.draw(i, in: r) }
         }
         return c.makeImage()
@@ -51,8 +61,9 @@ enum Still {
         c.drawLinearGradient(g, start: CGPoint(x: 0, y: 924), end: CGPoint(x: 0, y: 100), options: [])
         if s.animal == .picture { if let i = Sticker.image(s) { c.draw(i, in: r.insetBy(dx: 110, dy: 110)) } }
         else {
-            let side: CGFloat = s.animal == .bunny ? 132 : 95
-            if let i = image(s, act: .sit, heading: -1.85, scale: 824 * S / side * 1, crop: CGRect(x: 120 - side / 2, y: 58 + 22, width: side, height: side), shadow: 0, tweak: { $0.headRoll = 0.1; $0.headPitch = 0.3; $0.tailSide = 0; $0.tailUp = 0; $0.eyeOpen = 1; $0.earBack = 0 }) { c.draw(i, in: r) }
+            let extra = extraPad(s, 22, 20, 6)
+            let side: CGFloat = (s.animal == .bunny ? 132 : 98) + extra
+            if let i = image(s, act: .sit, heading: -1.85, scale: 824 * S / side * 1, crop: CGRect(x: 120 - side / 2, y: 58 + 20 - extra * 0.12, width: side, height: side), shadow: 0, tweak: { $0.headRoll = 0.1; $0.headPitch = 0.3; $0.tailSide = 0; $0.tailUp = 0; $0.eyeOpen = 1; $0.earBack = 0 }) { c.draw(i, in: r) }
         }
         return c.makeImage()
     }

@@ -65,32 +65,34 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
 
     // Torso
     let isCat = s.animal == .cat
-    let compactCat = isCat && !rolling && pose.tuck < 0.5
-    let isSitting = compactCat && pose.hip.z < 22 && pose.chest.z > 30
+    let rollMag = max(abs(pose.rollX), abs(pose.rollY))
+    let compactW: Float = isCat ? clamp01(1 - pose.tuck * 2) * (1 - smooth((rollMag - 0.05) / 0.2)) : 0
+    let sitW: Float = compactW * smooth((24 - pose.hip.z) / 6) * smooth((pose.chest.z - 29) / 8)
     let hipPos = pose.hip
     let axis = simd_normalize(pose.chest - hipPos)
     let dorsal = simd_normalize(V3(-axis.z, 0, axis.x) + V3(0, 0, 0.001))
-    let hr = pose.hipR * s.chub * (isCat ? (isSitting ? 1.18 : 1.07) : 1)
-    let cr = pose.chestR * s.chub * (isCat ? (isSitting ? 0.96 : 1.06) : 1)
+    let hr = pose.hipR * s.chub * (isCat ? mix(1.07, 1.18, sitW) : 1)
+    let cr = pose.chestR * s.chub * (isCat ? mix(1.06, 0.96, sitW) : 1)
     add(hipPos, hr, pose.chest, cr, .body, k: 0, up: dorsal)
-    if isSitting {
-        // Wide smooth A-frame bell base when sitting (matches reference silhouette)
-        let bw: Float = 10.2 * s.chub, br: Float = 14.0 * s.chub
-        add(hipPos + V3(4.5, -bw, -3.5), br, hipPos + V3(4.5, bw, -3.5), br, .body, k: 11.5, up: dorsal)
-        add(hipPos + V3(3.0, -bw * 0.65, 6), br * 0.88, hipPos + V3(3.0, bw * 0.65, 6), br * 0.88, .body, k: 12.0, up: dorsal)
+    if sitW > 0.02 {
+        // Wide smooth A-frame bell base when sitting; side=2 marks silhouette/shading helper so longitudinal markings stay on pr[0].
+        let bw: Float = 10.2 * s.chub * sitW
+        let br: Float = max(2.0, 14.0 * s.chub * (0.45 + 0.55 * sitW))
+        add(hipPos + V3(4.5, -bw, -3.5), br, hipPos + V3(4.5, bw, -3.5), br, .body, k: 11.5 * sitW, up: dorsal, side: 2)
+        add(hipPos + V3(3.0, -bw * 0.65, 6), br * 0.88, hipPos + V3(3.0, bw * 0.65, 6), br * 0.88, .body, k: 12.0 * sitW, up: dorsal, side: 2)
     }
 
     // Head frame
     let cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll)
     let F = V3(cyaw * cp, syaw * cp, sp), L0 = V3(-syaw, cyaw, 0), U0 = simd_cross(F, L0)
     let L = L0 * cr2 + U0 * sr, U = U0 * cr2 - L0 * sr
-    let hs = s.head * (isCat ? 1.16 : 1.1)
-    let headPos = isSitting ? pose.head + V3(0, 0, -4.5) : pose.head
+    let hs = max(0.4, s.head) * (isCat ? 1.16 : 1.1)
+    let headPos = pose.head + V3(0, 0, -4.5 * sitW)
     func H(_ f: Float, _ l: Float, _ u: Float) -> V3 { headPos + (F * f + L * l + U * u) * hs }
     let neckEnd = simd_mix(pose.chest, headPos, V3(repeating: 0.56))
     let R = (isCat ? 19.8 : 19) * hs
     if isCat {
-        add(pose.chest, cr * (isSitting ? 0.90 : 0.94), neckEnd, (isSitting ? 11.8 : 13.4) * hs, .neck, k: isSitting ? 9.0 : 10.5, up: dorsal)
+        add(pose.chest, cr * mix(0.94, 0.90, sitW), neckEnd, mix(13.4, 11.8, sitW) * hs, .neck, k: mix(10.5, 9.0, sitW), up: dorsal)
         add(H(-0.4, 0, 1.0), 18.2 * hs, H(1.5, 0, -1.6), 17.4 * hs, .head, k: 10.0, up: U)
         add(H(0.8, -3.4, -2.6), 15.0 * hs, H(0.8, 3.4, -2.6), 15.0 * hs, .head, k: 10.5, up: U)
     } else {
@@ -101,7 +103,8 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     if s.animal == .bear { add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, .muzzle, k: 3, up: U) }
 
     // Ears
-    let e = s.ears, back = pose.earBack
+    let e = max(0.2, s.ears), back = pose.earBack
+    var earTips: [V3] = []
     for side in [Float(1), -1] {
         switch s.animal {
         case .bunny:
@@ -109,23 +112,32 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             let mid = H(-3 - 18 * flop, side * 9, 12 + 22 * e), tip = H(-4 - 46 * flop, side * (11 + 6 * flop), 10 + 46 * e * (1 - flop * 0.5))
             add(H(-1, side * 7, 11), 6, mid, 7.2, .ear, k: 5, up: F, t0: 0, t1: 0.5, side: side)
             add(mid, 7.2, tip, 3.6, .ear, k: 3, up: F, t0: 0.5, t1: 1, side: side)
+            earTips.append(tip)
         case .bear:
-            add(H(-2, side * 12, 12), 7 * e, H(-3 - 4 * back, side * 14, 17), 7 * e, .ear, k: 2, up: F, side: side)
+            let tip = H(-3 - 4 * back, side * 14, 17)
+            add(H(-2, side * 12, 12), 7 * e, tip, 7 * e, .ear, k: 2, up: F, side: side)
+            earTips.append(tip)
         case .dog:
-            add(H(-2, side * 13, 12), 6, H(-3 - 6 * back, side * 20, 6), 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
-            add(H(-3 - 6 * back, side * 20, 6), 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
+            let tip = H(-3 - 6 * back, side * 20, 6)
+            add(H(-2, side * 13, 12), 6, tip, 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
+            add(tip, 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
+            earTips.append(H(-2, side * 13, 18))
         default:
-            // Cat ears use a single analytical convex leaf-cone in the shader (100% smooth, zero segment facets).
+            // Cat ears use a single smooth convex leaf-cone in the shader (zero segment facets).
             if isCat {
-                let tall = (26.8 - 6.5 * back) * e * (1 - pose.tuck * 0.55), es = hs * 0.94
+                let hatTrim: Float = s.accessory == .santa ? 0.85 : 1.0
+                let invTrim: Float = rolling ? 0.88 : 1.0
+                let tall = (26.8 - 6.5 * back) * e * (1 - pose.tuck * 0.55) * hatTrim * invTrim, es = hs * 0.94
                 let base = H(-0.8, side * 9.0, 6.8)
                 let tip = H(-2.6 - 10 * back, side * (11.0 + 4.5 * back), 8.5 + tall)
                 add(base, 10.6 * es, tip, (2.0 + pose.tuck * 3) * es, .ear, k: 6.2, up: F, t0: 0, t1: 1, side: side)
+                earTips.append(tip)
             } else {
                 let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
                 let mid = H(-2.5 - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall)
                 add(H(-2, side * 9, 7), 10.5, mid, 6.9, .ear, k: 6, up: F, t0: 0, t1: 0.5, side: side)
                 add(mid, 6.9, tip, 1.5 + pose.tuck * 3, .ear, k: 5, up: F, t0: 0.5, t1: 1, side: side)
+                earTips.append(tip)
             }
         }
     }
@@ -134,12 +146,12 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     func leg(_ root: V3, _ paw: V3, front: Bool) {
         let bend: Float = front ? (isCat ? -1.2 : -2) : (isCat ? 3.2 : 4)
         let knee = simd_mix(root, paw, V3(repeating: 0.52)) + V3(bend, 0, 0)
-        let foot = paw + V3(isCat ? (isSitting ? 0.5 : 1.8) : 3.2, 0, 0)
+        let foot = paw + V3(isCat ? mix(1.8, 0.5, sitW) : 3.2, 0, 0)
         if isCat {
-            let r0: Float = isSitting ? 7.2 : (front ? 8.6 : 9.8)
-            let r1: Float = isSitting ? 6.4 : (front ? 7.0 : 7.4)
-            let r2: Float = isSitting ? 6.0 : 6.7
-            add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: isSitting ? 8.0 : 6.8, t1: 0.5)
+            let r0 = mix(front ? 8.6 : 9.8, 7.2, sitW)
+            let r1 = mix(front ? 7.0 : 7.4, 6.4, sitW)
+            let r2 = mix(6.7, 6.0, sitW)
+            add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: mix(6.8, 8.0, sitW), t1: 0.5)
             add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 4.0, t0: 0.5)
             add(paw, r2, foot, r2 - 0.2, .paw, k: 2.0)
         } else {
@@ -149,13 +161,20 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
         }
         out.bones.append([flat(root), flat(knee), flat(paw), flat(foot)])
     }
-    let fSpread: Float = compactCat && !isSitting ? 2.2 : 0
-    let hSpread: Float = isSitting ? 2.5 : (compactCat ? 1.0 : 0)
-    let sitFootLift: V3 = isSitting ? V3(-2.5, 0, 3.2) : V3()
-    leg(pose.chest + V3(0, 6.2 + fSpread * 0.5, -3), pose.fl + V3(0, fSpread, 0) + sitFootLift, front: true)
-    leg(pose.chest + V3(0, -6.2 - fSpread * 0.5, -3), pose.fr + V3(0, -fSpread, 0) + sitFootLift, front: true)
-    leg(hipPos + V3(-1, 7.0 + hSpread * 0.5, -3), pose.hl + V3(0, hSpread, 0) + (isSitting ? V3(-2, 0, 2.5) : V3()), front: false)
-    leg(hipPos + V3(-1, -7.0 - hSpread * 0.5, -3), pose.hr + V3(0, -hSpread, 0) + (isSitting ? V3(-2, 0, 2.5) : V3()), front: false)
+    let fSpread: Float = compactW * mix(2.2, 0, sitW)
+    let hSpread: Float = compactW * mix(1.0, 2.5, sitW)
+    let sitFootLift = V3(-2.5, 0, 3.2) * sitW
+    let sitHindLift = V3(-2.0, 0, 2.5) * sitW
+    let flPos = pose.fl + V3(0, fSpread, 0) + sitFootLift
+    let frPos = pose.fr + V3(0, -fSpread, 0) + sitFootLift
+    let hlPos = pose.hl + V3(0, hSpread, 0) + sitHindLift
+    let hrPos = pose.hr + V3(0, -hSpread, 0) + sitHindLift
+    let shY: Float = isCat ? 6.2 : 6.0
+    let hipY: Float = isCat ? 7.0 : 7.0
+    leg(pose.chest + V3(0, shY + fSpread * 0.5, -3), flPos, front: true)
+    leg(pose.chest + V3(0, -shY - fSpread * 0.5, -3), frPos, front: true)
+    leg(hipPos + V3(-1, hipY + hSpread * 0.5, -3), hlPos, front: false)
+    leg(hipPos + V3(-1, -hipY - hSpread * 0.5, -3), hrPos, front: false)
 
     // Tail
     var tp = hipPos + pose.tailBase, el = pose.tailUp, sd = pose.tailSide
@@ -187,8 +206,8 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     switch s.accessory {
     case .none: break
     case .collar, .bow:
-        let n = simd_mix(pose.chest, headPos, V3(repeating: 0.42)), f = simd_normalize(headPos - pose.chest)
-        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isCat ? 13.8 : 12.6) * max(s.chub, hs)
+        let n = simd_mix(pose.chest, headPos, V3(repeating: isCat ? 0.34 : 0.42)), f = simd_normalize(headPos - pose.chest)
+        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isCat ? 14.2 : 12.6) * max(s.chub, hs)
         var prev = n + fw * r * 0.9
         for i in 1...10 {
             let a = Float(i) / 10 * 2 * .pi, q = n + (fw * cos(a) * 0.9 + V3(0, 1, 0) * sin(a)) * r
@@ -215,12 +234,12 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
         var prev = o + fw * r * 0.9
         for i in 1...10 { let g = Float(i) / 10 * 2 * .pi, q = o + (fw * cos(g) * 0.9 + V3(0, 1, 0) * sin(g)) * r; add(prev, 2.8, q, 2.8, .acc, k: 0); prev = q }
     case .santa:
-        let tilt = sin(time * 2) * 2
-        var prev = H(1, 12.5, 14.5)
-        for i in 1...10 { let a = Float(i) / 10 * 2 * .pi, q = H(1 + 10 * -sin(a), 12.5 * cos(a), 14.5); add(prev, 3.6, q, 3.6, .white, k: 0); prev = q }
-        add(H(0, 0, 17), 11.5, H(-5, 4, 33), 5.5, .acc, k: 0)
-        add(H(-5, 4, 33), 5.5, H(-12, 14 + tilt, 34), 2.6, .acc, k: 1)
-        add(H(-13, 18 + tilt, 30), 4.8, H(-13, 18 + tilt, 30.1), 4.8, .white, k: 0)
+        let tilt = sin(time * 2) * 2, hz: Float = isCat ? 16.5 : 14.5
+        var prev = H(1, 12.5, hz)
+        for i in 1...10 { let a = Float(i) / 10 * 2 * .pi, q = H(1 + 10 * -sin(a), 12.5 * cos(a), hz); add(prev, 3.6, q, 3.6, .white, k: 0); prev = q }
+        add(H(0, 0, hz + 2.5), 11.5, H(-5, 4, hz + 18.5), 5.5, .acc, k: 0)
+        add(H(-5, 4, hz + 18.5), 5.5, H(-12, 14 + tilt, hz + 19.5), 2.6, .acc, k: 1)
+        add(H(-13, 18 + tilt, hz + 15.5), 4.8, H(-13, 18 + tilt, hz + 15.6), 4.8, .white, k: 0)
     }
 
     // Face frame, colours and switches for the shader
@@ -232,18 +251,18 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
     let l3 = V3(furC.x, furC.y, furC.z)
     out.u.line = SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.22 : l3 * 0.74, 1)
-    out.u.p1 = SIMD4(Float(s.pattern.rawValue), (isCat ? 3.8 : 3.4) * s.outlineWidth, eyes.rawValue, pose.eyeOpen)
-    out.u.p2 = SIMD4(pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize)
-    out.u.p3 = SIMD4(0.17 * shadow, s.pupilSize, Float(Animal.allCases.firstIndex(of: s.animal)!), 0)
+    out.u.p1 = SIMD4(Float(s.pattern.rawValue), (isCat ? 4.2 : 3.4) * max(0, s.outlineWidth), eyes.rawValue, pose.eyeOpen)
+    out.u.p2 = SIMD4(pose.mouth, spinner, s.nose ? 1 : 0, max(0.3, s.eyeSize))
+    out.u.p3 = SIMD4(0.17 * shadow, clamp01(s.pupilSize), Float(Animal.allCases.firstIndex(of: s.animal)!), 0)
     out.u.view.z = Float(out.prims.count); out.u.view.w = time
     out.head = V2(hc.x, hc.y)
-    let e1 = flat(H(-4, 13, 38)), e2 = flat(H(-4, -13, 38))
+    let e1 = flat(earTips.first ?? H(-4, 13, 38)), e2 = flat(earTips.last ?? H(-4, -13, 38))
     out.earTop = V2(hc.x, max(e1.y, e2.y))
-    let lead = clamp01((pose.fr.x - pose.fl.x) / 12 + 0.5)
-    out.paw = flat(simd_mix(pose.fl, pose.fr, V3(repeating: lead)) + V3(5, 0, -4))
+    let lead = clamp01((frPos.x - flPos.x) / 12 + 0.5)
+    out.paw = flat(simd_mix(flPos, frPos, V3(repeating: lead)) + V3(5, 0, -4))
     out.bones.append(tailBones)
-    out.bones.append([flat(pose.hip), flat(simd_mix(pose.hip, pose.chest, V3(repeating: 0.5))), flat(pose.chest), flat(neckEnd), flat(pose.head)])
-    out.bones.append([flat(pose.head), flat(H(-2, 9, 14)), flat(H(-4, 13, 36))]); out.bones.append([flat(pose.head), flat(H(-2, -9, 14)), flat(H(-4, -13, 36))])
+    out.bones.append([flat(hipPos), flat(simd_mix(hipPos, pose.chest, V3(repeating: 0.5))), flat(pose.chest), flat(neckEnd), flat(headPos)])
+    out.bones.append([flat(headPos), flat(H(-2, 9, 14)), e1]); out.bones.append([flat(headPos), flat(H(-2, -9, 14)), e2])
     return out
 }
 
