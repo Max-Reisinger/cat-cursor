@@ -26,6 +26,7 @@ float4 shade(float2 at) {
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
     float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
+    float3 nSum = float3(0, 0, 0); float wSum = 0;
     [loop] for (int i = 0; i < n; i++) {
         Prim q = pr[i];
         float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
@@ -39,8 +40,15 @@ float4 shade(float2 at) {
             float zz = z + h;
             if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / r; }
         }
-        if (part == 2) { if (d < dh) { dh = d; headZ = z; } }
-        if ((part == 4 || part == 6) && d > 0 && d < dl) { dl = d; legZ = z; }
+        if (part <= 9 || part == 12) {
+            float2 off2 = p - lerp(q.a.xy, q.b.xy, t);
+            float h2 = sqrt(max(r * r - dot(off2, off2), 0.0));
+            float3 ni = normalize(float3(off2, h2 + 0.001));
+            float wn = exp(-max(d, -r * 0.5) * 0.22) * exp(clamp(z * 0.03, -2.0, 2.0));
+            nSum += ni * wn; wSum += wn;
+        }
+        if (part == 2) { dh = smin(dh, d, 10.5); if (d < 4) headZ = max(headZ, z); }
+        if ((part == 4 || part == 6) && t < 0.72 && d > 0 && d < dl) { dl = d; legZ = z; }
         if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
         // The shadow lies on the ground, so it is as squashed as the ground is.
         float2 gy = float2(1, 2.1); float ds = cone(p * gy, q.sh.xy * gy, q.sh.zw * gy, q.a.w * .85, q.b.w * .85);
@@ -100,40 +108,75 @@ float4 shade(float2 at) {
         if (u.p3.z == 1 && part == 7) col = u.inner.rgb;                       // fox socks
         if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
-            float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
-            col = lerp(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
+            float d = w.info.w > 0 ? dEar : dEar2;
+            if (u.p3.z == 0) {
+                float earGrad = smoothstep(-1.3, -4.8, d) * smoothstep(0.10, 0.48, T) * smoothstep(0.96, 0.58, T);
+                col = lerp(col, u.inner.rgb, earGrad * smoothstep(0.10, 0.42, vF.z));
+            } else {
+                float low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
+                col = lerp(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
+            }
         }
     } else if (part == 10) col = u.acc.rgb * lerp(.86, 1.0, clamp(nrm.y + .7, 0.0, 1.0));
     else if (part == 11) col = float3(.985, .98, .96) * lerp(.9, 1.0, clamp(nrm.y + .8, 0.0, 1.0));
     if (part == 11 && u.p2.z < 5 && u.p3.w == 1) col = float3(.95, .75, .25) * lerp(.8, 1.05, clamp(nrm.y + .7, 0.0, 1.0));
 
-    // Gently darker towards the ground, which gives light coats some volume
-    col *= lerp(float3(.945, .925, .90), ((float3)(1)), smoothstep(-3.0, -.6, (p.y - u.headC.y) / u.headC.w));
+    // Soft 3D plush velvet volume shading (continuous across head, ears, torso and legs)
+    float3 sNrm = wSum > 1e-4 ? normalize(nSum / wSum) : nrm;
+    float headBlend = (isHead && hh > 0) ? smoothstep(0.0, 0.55, hh) * 0.55 : 0.0;
+    float3 lightNrm = normalize(lerp(sNrm, hv, headBlend));
+    float furLum = dot(col, float3(0.3, 0.59, 0.11));
+    float darkBoost = 1.0 - smoothstep(0.08, 0.48, furLum);
+    float3 lightDir = normalize(float3(-0.32, 0.58, 0.75));
+    float ndl = clamp(dot(lightNrm, lightDir), 0.0, 1.0);
+    float dome = pow(ndl, 2.15);
+    float edgeRim = pow(1.0 - clamp(lightNrm.z, 0.0, 1.0), 2.5) * smoothstep(-0.2, 0.65, lightNrm.y);
+    float ao = smoothstep(-2.8, -0.3, (p.y - u.headC.y) / u.headC.w);
+    if (part <= 9 || part == 12) {
+        col *= lerp(float3(0.89, 0.87, 0.86), float3(1.04, 1.04, 1.03), 0.45 * ao + 0.55 * ndl);
+        float3 velvet = float3(0.056, 0.060, 0.072) * (dome * 1.05 + edgeRim * 0.18) * darkBoost;
+        col += velvet + ((float3)(0.024)) * pow(ndl, 2.8) * (1.0 - darkBoost);
+    }
 
     // Soft crease where the head or a leg overlaps the body
-    if (!isHead && part != 8 && part < 10 && headZ > best && dh > 0) col = lerp(col, u.lineC.rgb, cover(abs(dh - .5) - .3, aa) * .85 * smoothstep(.12, .4, vF.z) * smoothstep(-.35, .75, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -.45)))));
-    if (part < 8 && !isHead && legZ + 2 > best && dl < 2) col = lerp(col, u.lineC.rgb, cover(abs(dl - .4) - .25, aa) * .55);
+    if (!isHead && part != 8 && part < 10 && headZ > best - 4 && dh > 0 && dh < 2.4) {
+        float sideTurn = smoothstep(0.18, 0.52, abs(vF.x));
+        float cheekMask = smoothstep(-0.10, 0.72, dot(normalize(p - u.headC.xy), normalize(float2(-vF.x, -0.45))));
+        col = lerp(col, u.lineC.rgb, cover(abs(dh - 0.55) - 0.28, aa) * 0.72 * smoothstep(0.08, 0.38, vF.z) * cheekMask * sideTurn);
+    }
+    if (part < 7 && !isHead && legZ + 2 > best && dl < 2.0 && u.headU.y > 0.2) col = lerp(col, u.lineC.rgb, cover(abs(dl - 0.45) - 0.22, aa) * 0.40);
 
     // Face
     if (isHead && hh > 0 && f > 0) {
-        float es = .245 * u.p2.w, ex = .43;
-        float2 e = float2(abs(l) - ex, uu - .03) / es; float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
+        bool catFace = u.p3.z == 0;
+        float es = (catFace ? 0.305 : 0.245) * u.p2.w, ex = catFace ? 0.42 : 0.43, ey = catFace ? -0.07 : 0.03;
+        float2 e = float2(abs(l) - ex, uu - ey) / es; float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
         if (abs(l) < 1) {
             int mode = int(u.p1.z); float open = u.p1.w;
             if (mode == 0 && open < .25) mode = 2;
+            if (catFace && (mode == 0 || mode == 1)) {
+                float glowFade = smoothstep(0.0, 0.35, hh) * smoothstep(0.05, 0.35, f);
+                float eyeGlow = exp(-dot(e, e) * 0.52) * 0.18 * darkBoost * glowFade * (mode == 0 ? smoothstep(0.2, 0.9, open) : 0.42);
+                col += u.eye.rgb * eyeGlow;
+            }
             if (mode == 0) {
-                float2 g = float2(e.x, e.y / lerp(.4, 1.0, open)); float r = length(g);
-                col = lerp(col, u.eye.rgb, cover(r - 1, fw));
+                float yScale = catFace ? 1.07 : 1.0;
+                float2 g = float2(e.x, e.y / (lerp(.4, 1.0, open) * yScale)); float r = length(g);
+                float3 irisCol = u.eye.rgb * lerp(1.07, 0.90, smoothstep(0.55, 1.0, r));
+                col = lerp(col, irisCol, cover(r - 1, fw));
                 col = lerp(col, u.pupil.rgb, cover(r - u.p3.y, fw));
-                float gl = u.p3.y > .8 ? .24 : .15;                              // a glint, on the same side in both eyes
-                col = lerp(col, ((float3)(1)), cover(length(g - float2(-.24, .30)) - gl, fw));
+                float gl = u.p3.y > .8 ? .25 : (catFace ? .22 : .15);             // a glint, on the same side in both eyes
+                col = lerp(col, ((float3)(1)), cover(length(g - float2(-.22, .27)) - gl, fw));
             } else if (mode == 3) {
                 float r = length(e), a = atan2(e.y, e.x) / 6.28318 * (l > 0 ? 1 : -1);
                 float sp = abs(frac(r * 2.1 - a - u.view.w * 1.5) - .5) * 2;
                 col = lerp(col, u.eye.rgb, cover(r - 1.05, fw) * smoothstep(.35, .6, sp));
             } else {
-                float sg = mode == 1 ? 1 : -1; float2 g = float2(e.x, (e.y * sg + .45));
-                float arc = max(abs(length(g) - 1) - .17, -(g.y - .25));
+                float sg = mode == 1 ? 1 : -1; float2 g = float2(e.x, (e.y * sg + .40));
+                float2 sc = float2(sin(1.06), cos(1.06));
+                float2 qa = float2(abs(g.x), g.y);
+                float arc = (sc.y * qa.x > sc.x * qa.y) ? length(qa - sc * 0.88) : abs(length(qa) - 0.88);
+                arc -= (catFace && mode == 1) ? 0.21 : 0.165;
                 float3 ec = dot(abs(u.eye.rgb - u.fur.rgb), ((float3)(1))) > .5 && u.p3.y < .8 ? u.eye.rgb : u.pupil.rgb;
                 if (dot(abs(ec - u.fur.rgb), ((float3)(1))) < .3) ec = u.eye.rgb;
                 col = lerp(col, ec, cover(arc, fw));
@@ -141,11 +184,12 @@ float4 shade(float2 at) {
         }
         float fa = aa / u.headC.w * 1.2;
         if (u.p2.x > .03) {                                                     // open mouth
-            float k = u.p2.x; float2 g = float2(l, uu + .42);
-            float mth = max(length(g / float2(.20, .30 * k)) - 1, (g.y - .12 * k) / .2) * .2;
+            float k = u.p2.x; float2 g = float2(l, uu + (catFace ? .44 : .42));
+            float mw = catFace ? .25 : .20;
+            float mth = max(length(g / float2(mw, .30 * k)) - 1, (g.y - .12 * k) / .2) * .2;
             col = lerp(col, float3(.66, .13, .18), cover(mth, fa));
-            col = lerp(col, float3(.95, .50, .52), cover(max(mth, (length((g + float2(0, .22 * k)) / float2(.13, .12)) - 1) * .12), fa));
-            float tooth = max(abs(abs(l) - .09) - .035 * clamp((g.y + .02) / (.12 * k) , 0.0, 1.0), -g.y - .02);
+            col = lerp(col, float3(.96, .52, .55), cover(max(mth, (length((g + float2(0, .22 * k)) / float2(mw * .68, .12)) - 1) * .12), fa));
+            float tooth = max(abs(abs(l) - (catFace ? .115 : .09)) - .036 * clamp((g.y + .02) / (.12 * k) , 0.0, 1.0), -g.y - .02);
             col = lerp(col, ((float3)(1)), cover(max(tooth, mth), fa) * step(.4, k));
         }
         if (u.p2.y >= 0) {                                                      // loading spinner on the forehead

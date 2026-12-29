@@ -38,7 +38,8 @@ sealed class Rig
 
     readonly RigFrame o = new RigFrame();
     readonly Pose pose; readonly float ch, sh, cx, sx, cy, sy; readonly bool rolling;
-    V3 F, L, U; float hs;
+    V3 F, L, U, headPos; float hs;
+    bool isCat, isSitting;
 
     Rig(Pose p, float heading)
     {
@@ -57,7 +58,7 @@ sealed class Rig
     static V3 Proj(V3 w) => new V3(w.x + OriginX, w.y * camS + w.z * camC + OriginY, -w.y * camC + w.z * camS);
     static V2 Ground(V3 w) => new V2(w.x + w.z * 0.24f + OriginX, (w.y - w.z * 0.02f) * camS + OriginY - 1);
     V2 Flat(V3 p) { var q = Proj(World(p)); return new V2(q.x, q.y); }
-    V3 H(float f, float l, float u) => pose.head + (F * f + L * l + U * u) * hs;
+    V3 H(float f, float l, float u) => headPos + (F * f + L * l + U * u) * hs;
 
     void Add(V3 a, float ra, V3 b, float rb, Part part, float k, V3? up = null, float t0 = 0, float t1 = 1, float side = 0)
     {
@@ -66,10 +67,23 @@ sealed class Rig
     }
     void Leg(V3 root, V3 paw, bool front)
     {
-        var knee = V3.Mix(root, paw, 0.52f) + new V3(front ? -2 : 4, 0, 0); var foot = paw + new V3(3.2f, 0, 0);
-        Add(root, front ? 8 : 9.4f, knee, 6.7f, front ? Part.foreleg : Part.hindleg, 6, t1: 0.5f);
-        Add(knee, 6.7f, paw, 6, front ? Part.forelow : Part.hindlow, 4, t0: 0.5f);
-        Add(paw, 6.2f, foot, 6, Part.paw, 2);
+        var knee = V3.Mix(root, paw, 0.52f) + new V3(front ? (isCat ? -1.2f : -2f) : (isCat ? 3.2f : 4f), 0, 0);
+        var foot = paw + new V3(isCat ? (isSitting ? 0.5f : 1.8f) : 3.2f, 0, 0);
+        if (isCat)
+        {
+            float r0 = isSitting ? 7.2f : (front ? 8.6f : 9.8f);
+            float r1 = isSitting ? 6.4f : (front ? 7.0f : 7.4f);
+            float r2 = isSitting ? 6.0f : 6.7f;
+            Add(root, r0, knee, r1, front ? Part.foreleg : Part.hindleg, isSitting ? 8.0f : 6.8f, t1: 0.5f);
+            Add(knee, r1, paw, r2, front ? Part.forelow : Part.hindlow, 4.0f, t0: 0.5f);
+            Add(paw, r2, foot, r2 - 0.2f, Part.paw, 2.0f);
+        }
+        else
+        {
+            Add(root, front ? 8 : 9.4f, knee, 6.7f, front ? Part.foreleg : Part.hindleg, 6, t1: 0.5f);
+            Add(knee, 6.7f, paw, 6, front ? Part.forelow : Part.hindlow, 4, t0: 0.5f);
+            Add(paw, 6.2f, foot, 6, Part.paw, 2);
+        }
         o.bones.Add(new[] { Flat(root), Flat(knee), Flat(paw), Flat(foot) });
     }
 
@@ -78,19 +92,39 @@ sealed class Rig
     RigFrame Run(Style s, EyeMode eyes, float spinner, float time, float shadow)
     {
         // Torso
+        isCat = s.animal == Animal.cat;
+        bool compactCat = isCat && !rolling && pose.tuck < 0.5f;
+        isSitting = compactCat && pose.hip.z < 22 && pose.chest.z > 30;
         var axis = (pose.chest - pose.hip).Unit;
         var dorsal = (new V3(-axis.z, 0, axis.x) + new V3(0, 0, 0.001f)).Unit;
-        float hr = pose.hipR * s.chub, cr = pose.chestR * s.chub;
+        float hr = pose.hipR * s.chub * (isCat ? (isSitting ? 1.18f : 1.07f) : 1f);
+        float cr = pose.chestR * s.chub * (isCat ? (isSitting ? 0.96f : 1.06f) : 1f);
         Add(pose.hip, hr, pose.chest, cr, Part.body, 0, dorsal);
+        if (isSitting)
+        {
+            float bw = 10.2f * s.chub, br = 14.0f * s.chub;
+            Add(pose.hip + new V3(4.5f, -bw, -3.5f), br, pose.hip + new V3(4.5f, bw, -3.5f), br, Part.body, 11.5f, dorsal);
+            Add(pose.hip + new V3(3.0f, -bw * 0.65f, 6), br * 0.88f, pose.hip + new V3(3.0f, bw * 0.65f, 6), br * 0.88f, Part.body, 12.0f, dorsal);
+        }
 
         // Head frame
         float cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll);
         F = new V3(cyaw * cp, syaw * cp, sp); V3 L0 = new V3(-syaw, cyaw, 0), U0 = V3.Cross(F, L0);
-        L = L0 * cr2 + U0 * sr; U = U0 * cr2 - L0 * sr; hs = s.head * 1.1f;
-        var neckEnd = V3.Mix(pose.chest, pose.head, 0.6f);
-        Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, 9, dorsal);
-        float R = 19 * hs;
-        Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, 8, U);
+        L = L0 * cr2 + U0 * sr; U = U0 * cr2 - L0 * sr; hs = s.head * (isCat ? 1.16f : 1.1f);
+        headPos = isSitting ? pose.head + new V3(0, 0, -4.5f) : pose.head;
+        var neckEnd = V3.Mix(pose.chest, headPos, 0.56f);
+        float R = (isCat ? 19.8f : 19f) * hs;
+        if (isCat)
+        {
+            Add(pose.chest, cr * (isSitting ? 0.90f : 0.94f), neckEnd, (isSitting ? 11.8f : 13.4f) * hs, Part.neck, isSitting ? 9.0f : 10.5f, dorsal);
+            Add(H(-0.4f, 0, 1.0f), 18.2f * hs, H(1.5f, 0, -1.6f), 17.4f * hs, Part.head, 10.0f, U);
+            Add(H(0.8f, -3.4f, -2.6f), 15.0f * hs, H(0.8f, 3.4f, -2.6f), 15.0f * hs, Part.head, 10.5f, U);
+        }
+        else
+        {
+            Add(pose.chest, cr * 0.92f, neckEnd, 13 * hs, Part.neck, 9, dorsal);
+            Add(H(-1.5f, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, Part.head, 8, U);
+        }
         bool fox = s.animal == Animal.fox;
         if (fox || s.animal == Animal.dog) Add(H(8, 0, -6), 10 * hs, H(fox ? 23 : 19, 0, -7), (fox ? 3.2f : 7) * hs, Part.muzzle, 5, U);
         if (s.animal == Animal.bear) Add(H(8, 0, -6), 9 * hs, H(15, 0, -6), 7 * hs, Part.muzzle, 3, U);
@@ -113,16 +147,32 @@ sealed class Rig
                 Add(H(-3 - 6 * back, side * 20, 6), 7.5f * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, Part.ear, 2, F, t0: 0.5f, side: side);
             }
             else
-            {   // Two bones, wide in the middle, for a leaf shape instead of a spike.
-                float tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55f);
-                V3 mid = H(-2.5f - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5f), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall);
-                Add(H(-2, side * 9, 7), 10.5f, mid, 6.9f, Part.ear, 6, F, 0, 0.5f, side);
-                Add(mid, 6.9f, tip, 1.5f + pose.tuck * 3, Part.ear, 5, F, 0.5f, 1, side);
+            {
+                if (isCat)
+                {
+                    float tall = (26.5f - 6.5f * back) * e * (1 - pose.tuck * 0.55f), es = hs * 0.94f;
+                    V3 b = H(-0.8f, side * 9.0f, 6.8f);
+                    V3 tip = H(-2.6f - 10 * back, side * (11.2f + 4.5f * back), 8.5f + tall);
+                    Add(b, 10.8f * es, tip, (1.85f + pose.tuck * 3) * es, Part.ear, 6.2f, F, 0, 1, side);
+                }
+                else
+                {   // Two bones, wide in the middle, for a leaf shape instead of a spike.
+                    float tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55f);
+                    V3 mid = H(-2.5f - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5f), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall);
+                    Add(H(-2, side * 9, 7), 10.5f, mid, 6.9f, Part.ear, 6, F, 0, 0.5f, side);
+                    Add(mid, 6.9f, tip, 1.5f + pose.tuck * 3, Part.ear, 5, F, 0.5f, 1, side);
+                }
             }
         }
 
-        Leg(pose.chest + new V3(0, 6, -3), pose.fl, true); Leg(pose.chest + new V3(0, -6, -3), pose.fr, true);
-        Leg(pose.hip + new V3(-1, 7, -3), pose.hl, false); Leg(pose.hip + new V3(-1, -7, -3), pose.hr, false);
+        float fSpread = compactCat && !isSitting ? 2.2f : 0f;
+        float hSpread = isSitting ? 2.5f : (compactCat ? 1.0f : 0f);
+        V3 sitFootLift = isSitting ? new V3(-2.5f, 0, 3.2f) : new V3();
+        V3 sitHindLift = isSitting ? new V3(-2f, 0, 2.5f) : new V3();
+        Leg(pose.chest + new V3(0, 6.2f + fSpread * 0.5f, -3), pose.fl + new V3(0, fSpread, 0) + sitFootLift, true);
+        Leg(pose.chest + new V3(0, -6.2f - fSpread * 0.5f, -3), pose.fr + new V3(0, -fSpread, 0) + sitFootLift, true);
+        Leg(pose.hip + new V3(-1, 7.0f + hSpread * 0.5f, -3), pose.hl + new V3(0, hSpread, 0) + sitHindLift, false);
+        Leg(pose.hip + new V3(-1, -7.0f - hSpread * 0.5f, -3), pose.hr + new V3(0, -hSpread, 0) + sitHindLift, false);
 
         // Tail
         var tp = pose.hip + pose.tailBase; float el = pose.tailUp, sd = pose.tailSide;
@@ -134,14 +184,14 @@ sealed class Rig
         }
         else
         {
-            const int n = 18; float seg = 60 * s.tail * (1 - pose.tuck * 0.55f) / n;
-            float Rad(float t) => 5.2f - 2.2f * t + (s.fluff - 1) * 4.2f * sin(PI * min(1, 0.12f + t * 0.86f)) + (t == 0 ? 0.8f : 0);
+            const int n = 18; float seg = (isCat ? 64 : 60) * s.tail * (1 - pose.tuck * 0.55f) / n;
+            float Rad(float t) => (isCat ? (5.2f - 3.0f * t) : (5.2f - 2.2f * t)) + (s.fluff - 1) * 4.2f * sin(PI * min(1, 0.12f + t * 0.86f)) + (t == 0 ? 0.8f : 0);
             for (int i = 0; i < n; i++)
             {
                 var q = tp + new V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el)) * seg;
                 if (!rolling) q.z = max(q.z, 4.5f);
                 float t0 = (float)i / n, t1 = (float)(i + 1) / n;
-                Add(tp, Rad(t0), q, Rad(t1), Part.tail, i == 0 ? 7 : 1.5f, new V3(-1, 0, 0), t0, t1);
+                Add(tp, Rad(t0), q, Rad(t1), Part.tail, i == 0 ? (isCat ? 9.5f : 7f) : (isCat ? 2.4f : 1.5f), new V3(-1, 0, 0), t0, t1);
                 tp = q; tail.Add(Flat(q));
                 // Curls more towards the tip, with a slow wave running down it.
                 float w = (float)i / (n - 1), share = 7f / n * (0.55f + 0.9f * w);
@@ -152,8 +202,8 @@ sealed class Rig
         // Accessories
         if (s.accessory == Accessory.collar || s.accessory == Accessory.bow)
         {
-            V3 n = V3.Mix(pose.chest, pose.head, 0.42f), f = (pose.head - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit;
-            float r = 12.6f * max(s.chub, hs); var prev = n + fw * (r * 0.9f);
+            V3 n = V3.Mix(pose.chest, headPos, 0.42f), f = (headPos - pose.chest).Unit, fw = (new V3(f.z, 0, -f.x) + new V3(0.001f, 0, 0)).Unit;
+            float r = (isCat ? 13.8f : 12.6f) * max(s.chub, hs); var prev = n + fw * (r * 0.9f);
             for (int i = 1; i <= 10; i++) { float a = i / 10f * 2 * PI; var q = n + (fw * (cos(a) * 0.9f) + new V3(0, 1, 0) * sin(a)) * r; Add(prev, 2.6f, q, 2.6f, Part.acc, 0); prev = q; }
             var c = n + fw * (r + 2.5f) - f;
             if (s.accessory == Accessory.collar) Add(c - f * 2.5f, 4, c - f * 3, 4, Part.white, 0);
@@ -174,12 +224,12 @@ sealed class Rig
 
         // Face frame, colours and switches for the shader
         var hc = Proj(World(H(1.2f, 0, 0))); var fur = Style.Vec(s.fur); float lum = fur.x * 0.3f + fur.y * 0.59f + fur.z * 0.11f;
-        float Line(float x) => lum < 0.25f ? x + (1 - x) * 0.26f : x * 0.72f;
+        float Line(float x) => lum < 0.25f ? x + (1 - x) * 0.22f : x * 0.74f;
         o.u.headC = new V4(hc, R); o.u.headF = new V4(ViewDir(F), 0); o.u.headL = new V4(ViewDir(L), 0); o.u.headU = new V4(ViewDir(U), 0);
         o.u.fur = fur; o.u.fur2 = Style.Vec(s.fur2); o.u.eye = Style.Vec(s.eye); o.u.pupil = Style.Vec(s.pupil);
         o.u.outline = Style.Vec(s.outline); o.u.inner = Style.Vec(s.inner); o.u.acc = Style.Vec(s.accessoryColor);
         o.u.line = new V4(Line(fur.x), Line(fur.y), Line(fur.z), 1);
-        o.u.p1 = new V4((int)s.pattern, 3.4f * s.outlineWidth, (int)eyes, pose.eyeOpen);
+        o.u.p1 = new V4((int)s.pattern, (isCat ? 3.8f : 3.4f) * s.outlineWidth, (int)eyes, pose.eyeOpen);
         o.u.p2 = new V4(pose.mouth, spinner, s.nose ? 1 : 0, s.eyeSize);
         o.u.p3 = new V4(0.17f * shadow, s.pupilSize, (int)s.animal, 0);
         o.u.view.z = o.prims.Count; o.u.view.w = time;

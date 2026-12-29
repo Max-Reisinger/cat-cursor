@@ -15,11 +15,11 @@ sealed class Style
     public string id = Guid.NewGuid().ToString().ToUpperInvariant(), name = "Midnight";
     public Animal animal = Animal.cat;
     public Pattern pattern = Pattern.solid;
-    public string fur = "050505", fur2 = "2A2A2A", eye = "E5B437", pupil = "050505";
-    public float pupilSize = 0.68f, eyeSize = 1;
-    public string outline = "FAFAF7";
-    public float outlineWidth = 1;
-    public string inner = "161616";
+    public string fur = "0C0D11", fur2 = "2A2A2A", eye = "F9BE38", pupil = "07080A";
+    public float pupilSize = 0.72f, eyeSize = 1;
+    public string outline = "FFFFFF";
+    public float outlineWidth = 1.12f;
+    public string inner = "3C2A30";
     public bool nose = false;
     public string accent = "E5B437";
     public Accessory accessory = Accessory.none;
