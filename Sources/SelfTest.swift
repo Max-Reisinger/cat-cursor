@@ -97,9 +97,9 @@ enum SelfTest {
             func finds(_ w: [String]) -> String? { Lang.match(w)?.id }
             check("follows the computer", finds(["fr-CA"]) == "fr" && finds(["zh-CN"]) == "zh-Hans" && finds(["zh-Hans-SG"]) == "zh-Hans" && finds(["es_MX"]) == "es" && finds(["ja"]) == "ja" && finds(["xx", "ja-JP"]) == "ja" && finds(["en-GB", "fr"]) == "en")
             check("Traditional Chinese readers don't get Simplified", finds(["zh-Hant-TW"]) == nil && finds(["zh-HK"]) == nil)
-            Lang.use("fr"); var mine = Style.builtins[8]; let shown = mine.title; mine.id = "X"; mine.name = "Bear"; mine.word = "Hello"
-            check("built-in styles are translated, own names and words are not", shown == "Ours" && mine.title == "Bear" && mine.says == "Hello" && Style.builtins[8].says == "GROAR !")
-            check("a copy of a copy keeps its name", Model.copyName("Ours") == "Ours à moi" && Model.copyName("Ours à moi") == "Ours à moi")
+            Lang.use("fr"); var mine = Style.builtins[5]; let shown = mine.title; mine.id = "X"; mine.name = "Smoke"; mine.word = "Hello"
+            check("built-in styles are translated, own names and words are not", shown == "Fumée" && mine.title == "Smoke" && mine.says == "Hello" && Style.builtins[5].says == "MIAOU !")
+            check("a copy of a copy keeps its name", Model.copyName("Fumée") == "Fumée à moi" && Model.copyName("Fumée à moi") == "Fumée à moi")
             check("fills in words", L("delete.ask", ["name": "{name} $1"]) == "Supprimer « {name} $1 » ?")
             func read(_ s: String) -> Language? { try? Language(Data(s.utf8), id: "t", english: en.texts) }
             let bits = read(#"{"language":"Test","code":"xx","texts":{"tab.style":"Look","delete.ask":"Gone?","nonsense":"x","tab.cursor":5,"edit.nose":" ","menu.off.mac":"Uit"}}"#)
@@ -121,7 +121,7 @@ enum SelfTest {
             Lang.use("en")
         }
         // Heroes
-        check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
+        check("cat-only built-ins and heroes", Style.builtins.allSatisfy { $0.animal == .cat } && Style.builtins.filter { $0.power != .none }.count == 2)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#
         check("styles saved before heroes still open", (try? JSONDecoder().decode(Style.self, from: Data(old.utf8)))?.power == Power.none)
         for s in Style.builtins {
@@ -161,7 +161,7 @@ enum SelfTest {
     /// Films the real window for the promo while styles are picked in it: 30 pictures a second, 8 seconds.
     static func film(_ a: App, _ dir: String) {
         a.model.selected = "midnight"; a.model.sounds = false
-        var todo: [(Double, () -> Void)] = [(1.55, { a.model.selected = "voltpaw" }), (2.4, { Stage.shown?.play(.run) }), (4.4, { a.model.selected = "emberfox" }), (4.95, { a.model.selected = "frostbun" }), (5.5, { a.model.selected = "bouldor" }), (6.05, { a.model.selected = "duskclaw" }), (6.6, { a.model.selected = "novahound" })]
+        var todo: [(Double, () -> Void)] = [(1.55, { a.model.selected = "voltpaw" }), (2.4, { Stage.shown?.play(.run) }), (4.4, { a.model.selected = "marmalade" }), (4.95, { a.model.selected = "tuxedo" }), (5.5, { a.model.selected = "calico" }), (6.05, { a.model.selected = "duskclaw" }), (6.6, { a.model.selected = "santa" })]
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             typealias Fn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
             let f = unsafeBitCast(dlsym(dlopen(nil, RTLD_NOW), "CGWindowListCreateImage"), to: Fn.self), id = UInt32(a.window!.windowNumber), t0 = CACurrentMediaTime(); var shots: [CGImage] = []
@@ -185,12 +185,11 @@ enum SelfTest {
         }
         for l in Lang.all where !quick || l.id == "en" {
             for k in Look.allCases { for tab in 0..<6 where l.id == "en" || (k == .yarn) == (tab % 2 == 0) || tab == 5 {
-                m.look = k; m.selected = ["bear", "fox", "marmalade", "voltpaw", "midnight", "smoke"][tab]; m.language = l.id == "en" ? "fr" : "en"
+                m.look = k; m.selected = ["tuxedo", "calico", "marmalade", "voltpaw", "midnight", "smoke"][tab]; m.language = l.id == "en" ? "fr" : "en"
                 shot(Studio(model: m, tab: tab), "\(l.id)-\(k.rawValue)-\(tab)", CGSize(width: 940, height: 730)) { m.language = l.id }       // switched while open
             } }
-            m.selected = "frog"; shot(Studio(model: m, tab: 2), "\(l.id)-emoji", CGSize(width: 940, height: 730))
             for (k, id) in [(Look.yarn, "marmalade"), (.parts, "midnight")] { m.look = k; m.selected = id; shot(LanguagePicker(model: m) {}, "\(l.id)-picker-\(k.rawValue)"); shot(CatMenu(model: m, yarnOut: false, throwYarn: {}, customize: {}, quit: {}), "\(l.id)-menu-\(k.rawValue)") }
-            for s in [Style.builtins[0], Style.builtins[12], Style.builtins[17]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
+            for s in [Style.builtins[0], Style.builtins[7], Style.builtins[8]] { if let i = Still.image(s, act: .meow, t: 0.5, scale: 2) { Still.png(i, "\(dir)/\(l.id)-says-\(s.id).png") } }
         }
         (m.language, m.selected, m.look) = was
     }
