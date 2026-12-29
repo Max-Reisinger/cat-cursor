@@ -115,12 +115,12 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(H(-2, side * 13, 12), 6, H(-3 - 6 * back, side * 20, 6), 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
             add(H(-3 - 6 * back, side * 20, 6), 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
         default:
-            // Cat uses a single smooth cone ear so the silhouette tapers cleanly without any mid-ear bulge.
+            // Cat ears use a single analytical convex leaf-cone in the shader (100% smooth, zero segment facets).
             if isCat {
-                let tall = (26.5 - 6.5 * back) * e * (1 - pose.tuck * 0.55), es = hs * 0.94
+                let tall = (26.8 - 6.5 * back) * e * (1 - pose.tuck * 0.55), es = hs * 0.94
                 let base = H(-0.8, side * 9.0, 6.8)
-                let tip = H(-2.6 - 10 * back, side * (11.2 + 4.5 * back), 8.5 + tall)
-                add(base, 10.8 * es, tip, (1.85 + pose.tuck * 3) * es, .ear, k: 6.2, up: F, t0: 0, t1: 1, side: side)
+                let tip = H(-2.6 - 10 * back, side * (11.0 + 4.5 * back), 8.5 + tall)
+                add(base, 10.6 * es, tip, (2.0 + pose.tuck * 3) * es, .ear, k: 6.2, up: F, t0: 0, t1: 1, side: side)
             } else {
                 let tall = (24 - 6 * back) * e * (1 - pose.tuck * 0.55)
                 let mid = H(-2.5 - 4 * back, side * (11 + 2 * back), 9 + tall * 0.5), tip = H(-4 - 11 * back, side * (13 + 6 * back), 9 + tall)

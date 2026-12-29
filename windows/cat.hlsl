@@ -17,11 +17,44 @@ float cone(float2 p, float2 a, float2 b, float ra, float rb) {
     return dot(w, float2(c, s)) - ra;
 }
 float smin(float a, float b, float k) { if (k < .01) return min(a, b); float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * .25; }
-float cover(float d, float aa) { return clamp(.5 - d / aa, 0.0, 1.0); }
+float cover(float d, float aa) { return smoothstep(aa * 0.65, -aa * 0.65, d); }
 float hash(float2 p) { return frac(sin(dot(p, float2(41.3, 289.1))) * 43758.5); }
 
+// Infinitely smooth (C^inf) convex leaf-ear SDF: exact envelope of circles with sinusoidal belly bulge.
+float leafR(float t, float ra, float rb, float bulge) {
+    return lerp(ra, rb, t) + bulge * sin(3.14159265 * t) * (1.0 + 0.28 * (1.0 - t));
+}
+float leafCone(float2 p, float2 a, float2 b, float ra, float rb, float bulge, out float outT, out float outR) {
+    float2 ba = b - a;
+    float bestT = 0.0, bestD = 1e6;
+    [unroll] for (int k = 0; k <= 6; k++) {
+        float t = float(k) / 6.0;
+        float d = length(p - (a + ba * t)) - leafR(t, ra, rb, bulge);
+        if (d < bestD) { bestD = d; bestT = t; }
+    }
+    float lo = max(0.0, bestT - 0.17), hi = min(1.0, bestT + 0.17);
+    const float invPhi = 0.61803399, invPhi2 = 0.38196601;
+    float c = lo + invPhi2 * (hi - lo), d1 = lo + invPhi * (hi - lo);
+    float fc = length(p - (a + ba * c)) - leafR(c, ra, rb, bulge);
+    float fd = length(p - (a + ba * d1)) - leafR(d1, ra, rb, bulge);
+    [unroll] for (int it = 0; it < 10; it++) {
+        if (fc < fd) {
+            hi = d1; d1 = c; fd = fc;
+            c = lo + invPhi2 * (hi - lo);
+            fc = length(p - (a + ba * c)) - leafR(c, ra, rb, bulge);
+        } else {
+            lo = c; c = d1; fc = fd;
+            d1 = lo + invPhi * (hi - lo);
+            fd = length(p - (a + ba * d1)) - leafR(d1, ra, rb, bulge);
+        }
+    }
+    outT = fc < fd ? c : d1;
+    outR = leafR(outT, ra, rb, bulge);
+    return min(fc, fd);
+}
+
 float4 shade(float2 at) {
-    float s = u.view.x, aa = 1.3 / s;
+    float s = u.view.x, aa = 1.45 / s;
     float2 p = float2(at.x, u.view.y - at.y) / s;
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
@@ -29,11 +62,19 @@ float4 shade(float2 at) {
     float3 nSum = float3(0, 0, 0); float wSum = 0;
     [loop] for (int i = 0; i < n; i++) {
         Prim q = pr[i];
-        float d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
-        D = smin(D, d, q.up.w);
-        float2 ba = q.b.xy - q.a.xy; float t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
-        float r = lerp(q.a.w, q.b.w, t), z = lerp(q.a.z, q.b.z, t);
         int part = int(q.info.x);
+        float2 ba = q.b.xy - q.a.xy;
+        float t, r, d;
+        if (part == 8 && u.p3.z == 0) {
+            float bulge = q.a.w * 0.215;
+            d = leafCone(p, q.a.xy, q.b.xy, q.a.w, q.b.w, bulge, t, r);
+        } else {
+            d = cone(p, q.a.xy, q.b.xy, q.a.w, q.b.w);
+            t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
+            r = lerp(q.a.w, q.b.w, t);
+        }
+        D = smin(D, d, q.up.w);
+        float z = lerp(q.a.z, q.b.z, t);
         if (d < nearest) { nearest = d; near = i; nt = t; }
         if (d < 0) {
             float2 off = p - lerp(q.a.xy, q.b.xy, t); float h = sqrt(max(r * r - dot(off, off), 0.0));
@@ -110,7 +151,8 @@ float4 shade(float2 at) {
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2;
             if (u.p3.z == 0) {
-                float earGrad = smoothstep(-1.3, -4.8, d) * smoothstep(0.10, 0.48, T) * smoothstep(0.96, 0.58, T);
+                float earH = clamp((dot(p - u.headC.xy, vU.xy) / u.headC.w - 0.42) / 1.25, 0.0, 1.0);
+                float earGrad = smoothstep(-2.1, -6.0, d) * smoothstep(0.05, 0.42, earH) * smoothstep(1.06, 0.60, earH);
                 col = lerp(col, u.inner.rgb, earGrad * smoothstep(0.10, 0.42, vF.z));
             } else {
                 float low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
@@ -218,7 +260,7 @@ float4 shade(float2 at) {
 }
 // Coat markings have hard edges, so pixels where the colour changes are drawn from four samples.
 float4 fs(float4 pos : SV_Position) : SV_Target {
-    float4 c = shade(pos.xy); float3 e = fwidth(c.rgb);
-    if (max(e.x, max(e.y, e.z)) < .06) return c;
+    float4 c = shade(pos.xy); float4 e = fwidth(c);
+    if (max(max(e.x, e.y), max(e.z, e.w)) < .035) return c;
     return (shade(pos.xy + float2(-.125, -.375)) + shade(pos.xy + float2(.375, -.125)) + shade(pos.xy + float2(-.375, .125)) + shade(pos.xy + float2(.125, .375))) * .25;
 }

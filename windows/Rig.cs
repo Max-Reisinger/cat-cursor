@@ -150,10 +150,10 @@ sealed class Rig
             {
                 if (isCat)
                 {
-                    float tall = (26.5f - 6.5f * back) * e * (1 - pose.tuck * 0.55f), es = hs * 0.94f;
+                    float tall = (26.8f - 6.5f * back) * e * (1 - pose.tuck * 0.55f), es = hs * 0.94f;
                     V3 b = H(-0.8f, side * 9.0f, 6.8f);
-                    V3 tip = H(-2.6f - 10 * back, side * (11.2f + 4.5f * back), 8.5f + tall);
-                    Add(b, 10.8f * es, tip, (1.85f + pose.tuck * 3) * es, Part.ear, 6.2f, F, 0, 1, side);
+                    V3 tip = H(-2.6f - 10 * back, side * (11.0f + 4.5f * back), 8.5f + tall);
+                    Add(b, 10.6f * es, tip, (2.0f + pose.tuck * 3) * es, Part.ear, 6.2f, F, 0, 1, side);
                 }
                 else
                 {   // Two bones, wide in the middle, for a leaf shape instead of a spike.
