@@ -68,6 +68,9 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     // Torso
     let isCat = s.animal == .cat, isTiger = s.animal == .tiger, isLion = s.animal == .lion, isBigCat = isTiger || isLion
     let isMaltese = s.animal == .maltese, isGolden = s.animal == .golden, isLinePuppy = isMaltese || isGolden
+    let lpTorsoUp: Float = isLinePuppy ? smooth(((pose.chest.z - pose.hip.z) - 4) / 11) : 0
+    let lpArmUp: Float = isLinePuppy ? smooth((max(pose.fl.z, pose.fr.z) - 10) / 12) : 0
+    let lpBiped: Float = lpTorsoUp * lpArmUp
     let rollMag = max(abs(pose.rollX), abs(pose.rollY))
     let compactW: Float = (isCat || isTiger) ? clamp01(1 - pose.tuck * 2) * (1 - smooth((rollMag - 0.05) / 0.2)) : 0
     let sitW: Float = compactW * smooth((24 - pose.hip.z) / 6) * smooth((pose.chest.z - 29) / 8)
@@ -218,13 +221,14 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 4.0, t0: 0.5)
             add(paw, r2, foot, r2 - 0.15, .paw, k: 2.0)
         } else if isLinePuppy {
-            // Dedicated upright Line Puppy stubby arms (front) & chubby stepping feet (hind) with crisp silhouette separation!
-            let r0: Float = front ? 5.6 : 6.6
-            let r1: Float = front ? 5.2 : 5.8
-            let r2: Float = front ? 5.0 : 5.6
-            add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: front ? 2.4 : 3.2, t1: 0.5)
-            add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 2.2, t0: 0.5)
-            add(paw, r2, foot, r2 - 0.1, .paw, k: 1.5)
+            // Smoothly blends between crisp four-legged stubby puppy legs (lpBiped=0) and upright waving arms/feet (lpBiped=1)!
+            let r0: Float = front ? mix(5.8, 5.6, lpBiped) : mix(6.0, 6.6, lpTorsoUp)
+            let r1: Float = front ? mix(5.4, 5.2, lpBiped) : mix(5.5, 5.8, lpTorsoUp)
+            let r2: Float = front ? mix(5.2, 5.0, lpBiped) : mix(5.3, 5.6, lpTorsoUp)
+            let kb: Float = front ? mix(2.6, 2.4, lpBiped) : mix(2.8, 3.2, lpTorsoUp)
+            add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: kb, t1: 0.5)
+            add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 2.0, t0: 0.5)
+            add(paw, r2, foot, r2 - 0.1, .paw, k: 1.4)
         } else {
             add(root, front ? 8 : 9.4, knee, 6.7, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
             add(knee, 6.7, paw, 6, front ? .forelow : .hindlow, k: 4, t0: 0.5)
@@ -241,11 +245,15 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     let hlPos = pose.hl + V3(0, hSpread, 0) + sitHindLift
     let hrPos = pose.hr + V3(0, -hSpread, 0) + sitHindLift
     if isLinePuppy {
-        // Side-mounted stubby arms on upper chest & clearly spaced bottom feet under hips!
-        leg(pose.chest + V3(3, 12.0 * s.chub, -1), flPos, front: true)
-        leg(pose.chest + V3(3, -12.0 * s.chub, -1), frPos, front: true)
-        leg(hipPos + V3(0, 9.2 * s.chub, -5), hlPos, front: false)
-        leg(hipPos + V3(0, -9.2 * s.chub, -5), hrPos, front: false)
+        // Smoothly shifts from under-body quadruped puppy legs to side-mounted upright arms & spaced feet with zero popping!
+        let shY = mix(7.6, 12.0, lpBiped) * s.chub
+        let shZ = mix(-5.0, -1.0, lpBiped)
+        let hpX = mix(-2.0, 0.0, lpTorsoUp)
+        let hpY = mix(7.8, 9.2, lpTorsoUp) * s.chub
+        leg(pose.chest + V3(3, shY, shZ), flPos, front: true)
+        leg(pose.chest + V3(3, -shY, shZ), frPos, front: true)
+        leg(hipPos + V3(hpX, hpY, -5), hlPos, front: false)
+        leg(hipPos + V3(hpX, -hpY, -5), hrPos, front: false)
     } else {
         let shY: Float = isCat ? 6.2 : 6.0
         let hipY: Float = isCat ? 7.0 : 7.0
@@ -306,8 +314,10 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     switch s.accessory {
     case .none: break
     case .collar, .bow:
-        let n = simd_mix(pose.chest, headPos, V3(repeating: isLinePuppy ? 0.44 : (isCat || isBigCat ? 0.34 : 0.42))), f = simd_normalize(headPos - pose.chest)
-        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isLinePuppy ? 15.2 : (isBigCat ? 15.2 : (isCat ? 14.2 : 12.6))) * max(s.chub, hs)
+        let lpColT = mix(0.45, 0.44, lpTorsoUp)
+        let lpColR = mix(16.2, 15.4, lpTorsoUp)
+        let n = simd_mix(pose.chest, headPos, V3(repeating: isLinePuppy ? lpColT : (isCat || isBigCat ? 0.34 : 0.42))), f = simd_normalize(headPos - pose.chest)
+        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isLinePuppy ? lpColR : (isBigCat ? 15.2 : (isCat ? 14.2 : 12.6))) * max(s.chub, hs)
         var prev = n + fw * r * 0.9
         for i in 1...10 {
             let a = Float(i) / 10 * 2 * .pi, q = n + (fw * cos(a) * 0.9 + V3(0, 1, 0) * sin(a)) * r

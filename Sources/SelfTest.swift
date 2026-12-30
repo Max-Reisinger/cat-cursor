@@ -125,11 +125,13 @@ enum SelfTest {
         check("updater trusted URLs", Updater.isTrustedURL(Updater.fallbackDownload) && !Updater.isTrustedURL(URL(string: "http://github.com/a/b.zip")!) && !Updater.isTrustedURL(URL(string: "https://evil.example.com/a.zip")!))
         // Felines, Line Puppies & Heroes
         check("built-ins and heroes", Style.builtins.allSatisfy { [.cat, .tiger, .lion, .maltese, .golden].contains($0.animal) } && Style.builtins.filter { $0.power != .none }.count == 2)
-        // Line Puppy dedicated bipedal rig & moves
+        // Line Puppy balanced four-legged <-> bipedal rig & moves
         for (sp, name) in [(Animal.maltese, "maltese"), (Animal.golden, "golden")] {
             let pf = fresh(); pf.animal = sp
             _ = run(0.8, pf) { _, _ in at(500, 500) }
-            check("\(name) stands upright in idle", pf.anim.pose.fl.z > 20 && pf.anim.pose.chest.z > 34)
+            check("\(name) rests on all fours in idle", pf.anim.pose.fl.z < 12 && pf.anim.pose.chest.z < 30)
+            let pp = Animator(); pp.animal = sp; pp.play(.purr, restart: true); for _ in 0..<45 { pp.step(1 / 60) }
+            check("\(name) stands upright for interactive moves", pp.pose.fl.z > 25 && pp.pose.chest.z > 34)
             let pm = run(1.8, pf) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
             check("\(name) melts on hard shake", pm.contains(.fall))
             let pa = Animator(); pa.animal = sp; var worstLP: Float = 0

@@ -479,47 +479,58 @@ final class Animator {
     }
 
     // MARK: - Dedicated Standalone Line Puppy (线条小狗) 17-Action Animation System
-    /// Upright bipedal marshmallow-mascot rig & full 17-move choreography (zero cat animations reused!).
+    /// Standalone Line Puppy animation controller: balanced hybrid of natural four-legged puppy poses
+    /// (idle, walk, stretch, wake, sleep, fall, roll, sit) and iconic bipedal meme interactions
+    /// (run sprint, click poke, drag tug-of-war, meow cheer, purr wiggle dance, bone-toss celebration).
     private func linePuppyTarget() -> Pose {
         var p = Pose()
         let breathe = sin(time * 2.8)
         let w = phase * 2 * .pi
 
-        // Base upright chubby bipedal stance with clearly readable outstretched stubby arms & feet!
-        p.hip = V3(-2, 0, 22); p.chest = V3(2, 0, 39); p.head = V3(5, 0, 62)
-        p.hipR = 14.8; p.chestR = 13.0
-        p.fl = V3(6, 23, 27); p.fr = V3(6, -23, 27)     // clearly visible stubby little arms out on both sides!
-        p.hl = V3(0, 10.5, 4); p.hr = V3(0, -10.5, 4)   // clearly separated stubby standing feet!
-        p.tailBase = V3(-13, 0, -2); p.tailUp = 0.25; p.tailCurl = 0.15; p.tailSide = sin(time * 5.2) * 0.45; p.tailWave = 0.22
+        // Base chubby short-legged four-legged puppy stance (clearly readable stubby paws under plump marshmallow body!)
+        p.hip = V3(-13, 0, 26); p.chest = V3(10, 0, 27); p.head = V3(21, 0, 46)
+        p.hipR = 13.8; p.chestR = 13.2
+        p.fl = V3(14, 8.6, 4.0); p.fr = V3(14, -8.6, 4.0)
+        p.hl = V3(-14, 8.8, 4.0); p.hr = V3(-14, -8.8, 4.0)
+        p.tailBase = V3(-13, 0, 5); p.tailUp = 0.65; p.tailCurl = 0.18; p.tailSide = sin(time * 7.0) * 0.62; p.tailWave = 0.28
         p.headPitch = 0.08; p.headRoll = 0
+
+        // Helper for upright bipedal mascot moments (smoothly blended via Rig.swift lpBiped/lpTorsoUp)
+        func standUp(_ p: inout Pose) {
+            p.hip = V3(-2, 0, 22); p.chest = V3(2, 0, 39); p.head = V3(5, 0, 62)
+            p.hipR = 14.8; p.chestR = 13.0
+            p.fl = V3(6, 23, 27); p.fr = V3(6, -23, 27)
+            p.hl = V3(0, 10.5, 4); p.hr = V3(0, -10.5, 4)
+            p.tailBase = V3(-13, 0, -2); p.tailUp = 0.28; p.tailCurl = 0.15
+        }
 
         switch act {
         case .idle:
-            // Bouncy standing marshmallow idle with visible side stubby arms swaying & happy wagging tail!
-            p.head.z += breathe * 1.1; p.chest.z += breathe * 0.6; p.squash = breathe * 0.025
-            p.fl = V3(7, 23.5, 27 + sin(time * 2.8) * 2.2)
-            p.fr = V3(7, -23.5, 27 - sin(time * 2.8) * 2.2)
-            p.headRoll = (animal == .maltese ? 0.08 : -0.05) + sin(time * 1.6) * 0.05
-            p.earBack = 0.12 + max(0, sin(time * 2.8)) * 0.10
+            // Natural four-legged cartoon puppy stance: soft marshmallow breathing, playful head tilt & happy wagging tail!
+            p.chest.z += breathe * 0.7; p.head.z += breathe * 1.0; p.squash = breathe * 0.025
+            p.headRoll = (animal == .maltese ? 0.10 : -0.06) + sin(time * 1.7) * 0.06
+            p.earBack = 0.10 + max(0, sin(time * 2.8)) * 0.12
+            p.tailSide = sin(time * 7.5) * 0.68
 
         case .walk:
-            // Iconic bipedal Line Puppy waddle! Wide swinging stubby arms + stepping stubby feet + bouncing ears!
+            // Four-legged bouncy puppy trot! Clearly visible stubby paws pattering with wiggling butt & bouncing ears!
             let s = sin(w), c = cos(w)
-            p.hip = V3(-1, s * 2.2, 22 + abs(s) * 2.4)
-            p.chest = V3(3, -s * 1.6, 39 + abs(s) * 2.6)
-            p.head = V3(6, -s * 2.0, 62 + abs(s) * 2.8)
-            p.lift = abs(s) * 4.0
-            p.rollX = s * 0.14
-            p.headRoll = -s * 0.12; p.headPitch = 0.10
-            p.hl = V3(s * 14, 10.5, 4 + max(0, c) * 9.5)
-            p.hr = V3(-s * 14, -10.5, 4 + max(0, -c) * 9.5)
-            p.fl = V3(6 - s * 17, 23, 29 + max(0, -s) * 8)
-            p.fr = V3(6 + s * 17, -23, 29 + max(0, s) * 8)
-            p.earBack = 0.28 + abs(s) * 0.36
-            p.tailUp = 0.55; p.tailSide = sin(w * 2) * 0.75; p.tailWave = 0.40
+            p.hip = V3(-13, s * 3.2, 26 + abs(s) * 2.4)
+            p.chest = V3(10, -s * 1.8, 27 + abs(c) * 2.2)
+            p.head = V3(22, -s * 2.2, 46 + abs(c) * 2.5)
+            p.lift = abs(s) * 3.2
+            p.rollX = s * 0.12
+            p.headRoll = -s * 0.14; p.headPitch = 0.08
+            p.fl = V3(14 + s * 13, 8.6, 4.0 + max(0, c) * 9.5)
+            p.fr = V3(14 - s * 13, -8.6, 4.0 + max(0, -c) * 9.5)
+            p.hl = V3(-14 - s * 12, 8.8, 4.0 + max(0, -c) * 9.0)
+            p.hr = V3(-14 + s * 12, -8.8, 4.0 + max(0, c) * 9.0)
+            p.earBack = 0.24 + abs(s) * 0.34
+            p.tailUp = 0.85; p.tailSide = sin(w * 2) * 0.85; p.tailWave = 0.45
 
         case .run:
-            // Iconic Line Puppy meme sprint! Both stubby arms flung wide & high in the air, tiny rapid feet, tongue out!
+            // Excited fast chase: pops onto two feet for the iconic Line Puppy arms-up meme sprint!
+            standUp(&p)
             let s = sin(w * 1.25), c = cos(w * 1.25)
             p.hip = V3(-5, s * 2.5, 24); p.chest = V3(6, -s * 1.8, 40); p.head = V3(12, -s * 2.2, 61)
             p.lift = abs(s) * 8.0; p.squash = s * 0.06
@@ -543,21 +554,21 @@ final class Animator {
             p.tailSide = 0.90 + sin(time * 7.0) * 0.25; p.tailCurl = 0.15; p.tailWave = 0.30
 
         case .loading:
-            // Cute waiting-for-treats sit: rhythmic alternating paw pats & bobbing head/ears!
+            // Cute waiting-for-treats sit: seated on hind paws, rhythmic alternating front paw pats & bobbing head!
             let r = sin(time * 5.2)
             p.hip = V3(-5, 0, 16); p.chest = V3(3, 0, 34); p.head = V3(7, -r * 2.4, 56)
             p.hipR = 17.2; p.chestR = 13.8
             p.fl = V3(22, 13, 22 + max(0, r) * 12); p.fr = V3(22, -13, 22 + max(0, -r) * 12)
             p.hl = V3(1, 13.5, 4); p.hr = V3(1, -13.5, 4)
             p.headRoll = r * 0.22; p.earBack = 0.22 + abs(r) * 0.25
-            p.tailSide = 0.85 + r * 0.35
+            p.tailBase = V3(-12, 0, -5); p.tailUp = 0.25; p.tailSide = 0.85 + r * 0.35
 
         case .sleep:
-            // Melted marshmallow pancake nap! Flat, cozy, ears splayed out, peaceful breathing.
+            // Melted marshmallow pancake nap! Flat, cozy on all fours, ears splayed out, peaceful breathing.
             let b = sin(time * 1.6)
             if t < 0.4 {
-                p.hip = V3(-5, 0, 16); p.chest = V3(3, 0, 32); p.head = V3(7, 0, 52)
-                p.fl = V3(15, 9, 5); p.fr = V3(15, -9, 5); p.hl = V3(2, 12, 4); p.hr = V3(2, -12, 4)
+                p.hip = V3(-10, 0, 17); p.chest = V3(7, 0, 18); p.head = V3(17, 0, 30)
+                p.fl = V3(16, 9, 4.5); p.fr = V3(16, -9, 4.5); p.hl = V3(-11, 10, 4.5); p.hr = V3(-11, -10, 4.5)
             } else {
                 p.hip = V3(-10, 0, 14 + b * 0.5); p.chest = V3(6, 0, 14); p.head = V3(16, 2, 21 + b * 0.5)
                 p.hipR = 17.5 + b * 0.4; p.chestR = 15.2; p.melt = 0.34; p.headRoll = 0.12; p.earBack = 0.42
@@ -566,29 +577,34 @@ final class Animator {
             }
 
         case .wake:
-            // Pop-up bipedal stretch wake!
-            if t < 0.25 {
-                p.hip = V3(-8, 0, 15); p.chest = V3(5, 0, 18); p.head = V3(13, 0, 28); p.melt = 0.25
-                p.fl = V3(20, 12, 5); p.fr = V3(20, -12, 5)
-            } else if t < 0.72 {
-                let k = sin((t - 0.25) / 0.47 * .pi)
-                p.squash = 0.14 * k; p.headPitch = 0.22 * k; p.mouth = 0.75 * k
-                p.fl = V3(6, 26, 52 + 12 * k); p.fr = V3(6, -26, 52 + 12 * k)
-                p.earBack = 0.45 * k
+            // Four-legged push-up from nap -> mini puppy bow yawn -> classic wet-dog full-body ear shake!
+            if t < 0.26 {
+                p.hip = V3(-10, 0, 15); p.chest = V3(6, 0, 16); p.head = V3(16, 0, 26); p.melt = 0.25
+                p.fl = V3(20, 11, 4.5); p.fr = V3(20, -11, 4.5)
+            } else if t < 0.66 {
+                let k = sin((t - 0.26) / 0.40 * .pi)
+                p.hip = V3(-12, 0, 20 + 11 * k); p.chest = V3(10, 0, 22 - 6 * k); p.head = V3(21, 0, 42 - 9 * k)
+                p.fl = V3(13 + 12 * k, 8.2, 4.5); p.fr = V3(13 + 12 * k, -8.2, 4.5)
+                p.headPitch = 0.24 * k; p.mouth = 0.72 * k; p.earBack = 0.35 * k
             } else {
-                p.headRoll = sin(time * 28) * 0.24; p.earBack = 0.55
+                p.headRoll = sin(time * 28) * 0.28; p.rollX = sin(time * 24) * 0.14; p.earBack = 0.65
+                p.tailUp = 0.85; p.tailSide = sin(time * 22) * 0.8
             }
 
         case .stretch:
-            // Standalone bipedal hands-to-the-sky big Y-stretch + yawn (clearly raised stubby arms!)
+            // Iconic four-legged puppy Play-Bow stretch! Chest low, paws stretched forward, fluffy butt high + wagging tail!
             let k = sin(clamp01(t / 1.1) * .pi)
-            p.hip = V3(-2, 0, 22); p.chest = V3(2, 0, 41 + 3 * k); p.head = V3(4, 0, 64 + 4 * k)
-            p.squash = 0.15 * k; p.headPitch = 0.24 * k; p.mouth = 0.85 * k
-            p.fl = V3(5, 25 + 4 * k, 48 + 18 * k); p.fr = V3(5, -25 - 4 * k, 48 + 18 * k)
-            p.earBack = 0.40 * k; p.tailUp = 0.75
+            p.hip = V3(-14 - 2 * k, 0, 26 + 13 * k)
+            p.chest = V3(10 + 5 * k, 0, 27 - 10 * k)
+            p.head = V3(21 + 6 * k, 0, 46 - 12 * k)
+            p.headPitch = 0.28 * k; p.mouth = 0.82 * k; p.earBack = 0.36 * k
+            p.fl = V3(14 + 17 * k, 8.6, 4.0); p.fr = V3(14 + 17 * k, -8.6, 4.0)
+            p.hl = V3(-15, 8.8, 4.0); p.hr = V3(-15, -8.8, 4.0)
+            p.tailUp = 0.95 + 0.35 * k; p.tailSide = sin(time * 16) * 0.75 * k
 
         case .leftPaw, .rightPaw, .bothPaws:
-            // Exact reference-picture "伸小短手戳戳！" poke & double-pat!
+            // Springs upright onto two feet for the exact reference-picture "伸小短手戳戳！" poke & double-pat!
+            standUp(&p)
             let both = act == .bothPaws, hit: Float = 0.08
             if t < hit {
                 p.squash = 0.09; p.lift = both ? 10 : 3
@@ -597,7 +613,6 @@ final class Animator {
                 else if act == .leftPaw { p.fl = V3(12, 27, 48); p.fr = V3(-2, -23, 25); p.headRoll = -0.14 }
                 else { p.fr = V3(12, -27, 48); p.fl = V3(-2, 23, 25); p.headRoll = 0.14 }
             } else if t < 0.32 {
-                // Reach stubby arm STRAIGHT OUT forward to poke just like 小白 in the reference!
                 p.hip = V3(-4, 0, 22); p.chest = V3(7, 0, 37); p.head = V3(11, 0, 59)
                 p.squash = both ? -0.12 : -0.07; p.headPitch = 0.05; p.earBack = 0.32
                 if both {
@@ -613,7 +628,8 @@ final class Animator {
             }
 
         case .drag:
-            // Tug-of-war drag! Leaning back pulling hard with BOTH outstretched arms & kicking feet!
+            // Bipedal tug-of-war drag! Leaning back pulling hard with BOTH outstretched arms & kicking feet!
+            standUp(&p)
             let s = sin(w * 1.4), c = cos(w * 1.4)
             p.hip = V3(-10, s * 1.8, 22); p.chest = V3(-4, -s * 1.2, 38); p.head = V3(-2, 0, 59)
             p.headPitch = 0.22; p.headRoll = s * 0.10; p.earBack = 0.55; p.mouth = 0.35
@@ -623,14 +639,15 @@ final class Animator {
             p.tailUp = 0.75; p.tailSide = sin(w * 3) * 0.6
 
         case .roll:
-            // Goofy bouncing marshmallow somersault!
-            p.hip = V3(-4, 0, 22); p.chest = V3(4, 0, 28); p.head = V3(6, 0, 34)
-            p.hipR = 17.0; p.chestR = 16.5
-            p.fl = V3(12, 20, 24); p.fr = V3(12, -20, 24); p.hl = V3(-4, 11, 10); p.hr = V3(-4, -11, 10)
+            // Goofy four-paws-tucked marshmallow somersault!
+            p.hip = V3(-7, 0, 22); p.chest = V3(6, 0, 24); p.head = V3(12, 0, 32)
+            p.hipR = 16.5; p.chestR = 16.0
+            p.fl = V3(12, 11, 12); p.fr = V3(12, -11, 12); p.hl = V3(-8, 11, 10); p.hr = V3(-8, -11, 10)
             p.earBack = 0.85; p.tuck = 0.8; p.rollY = rollAngle; p.mouth = 0.45
 
         case .meow:
-            // Joyful bipedal jump + wide hands-up cheer + "汪汪！" bark!
+            // Springs up onto two feet for a joyful hop + wide hands-up cheer + "汪汪！" bark!
+            standUp(&p)
             let k = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
             let hop = sin(clamp01(t / 0.45) * .pi)
             p.lift = 10.0 * hop; p.squash = 0.10 * k
@@ -639,7 +656,8 @@ final class Animator {
             p.tailUp = 1.05; p.tailSide = sin(time * 24) * 0.85
 
         case .purr:
-            // Iconic Line Puppy meme "疯狂贴贴举手摇摆舞" + clearly raised waving stubby arms + hearts!
+            // Pops onto two feet for the iconic Line Puppy meme "疯狂贴贴举手摇摆舞" + hearts!
+            standUp(&p)
             let sw = sin(time * 12)
             p.hip = V3(-3, sw * 2.5, 21); p.chest = V3(3, -sw * 2.0, 38); p.head = V3(6, -sw * 2.5, 60)
             p.hipR = 16.0; p.chestR = 13.5
@@ -649,8 +667,9 @@ final class Animator {
             p.tailUp = 0.95; p.tailSide = sin(time * 20) * 0.85; p.tailWave = 0.45
 
         case .fall:
-            // Spin dizzy then MELT FLAT into a squished white/tan marshmallow puddle (> <)!
+            // Spin dizzy then MELT FLAT into a squished white/tan marshmallow puddle (> <), then push up on all fours!
             if t < 0.65 {
+                standUp(&p)
                 let s = sin(w * 2)
                 p.lift = 6; p.fl = V3(8, 28, 48); p.fr = V3(8, -28, 48); p.earBack = 0.85; p.headRoll = s * 0.3
             } else if t < 2.25 {
@@ -659,21 +678,23 @@ final class Animator {
                 p.fl = V3(26, 18, 4); p.fr = V3(26, -18, 4); p.hl = V3(-14, 15, 4); p.hr = V3(-14, -15, 4)
                 p.tailUp = 0.05; p.tailSide = 0.35
             } else {
-                p.hip = V3(-5, 0, 17); p.chest = V3(3, 0, 32); p.head = V3(7, 0, 52); p.melt = 0.15
-                p.fl = V3(14, 18, 16); p.fr = V3(14, -18, 16)
+                p.hip = V3(-10, 0, 18); p.chest = V3(8, 0, 20); p.head = V3(18, 0, 36); p.melt = 0.14
+                p.fl = V3(15, 9, 4.5); p.fr = V3(15, -9, 4.5)
             }
 
         case .play:
-            // Dedicated Line Puppy bone-play choreography!
+            // Hybrid bone-play choreography: first 2.2s playful four-legged play-bow chomp & bat,
+            // then springs up onto two feet for 1.8s bone-toss bunny-hop celebration!
             let u = fmod(t, 4.0)
             if u < 2.2 {
                 let chomp = sin(t * 14)
-                p.hip = V3(-5, 0, 19); p.chest = V3(5, 0, 34); p.head = V3(13, chomp * 2.5, 52)
-                p.headPitch = -0.16; p.headRoll = chomp * 0.18; p.mouth = 0.45 + abs(chomp) * 0.35
-                p.fl = V3(32, 11, 18 + max(0, chomp) * 12); p.fr = V3(32, -11, 18 + max(0, -chomp) * 12)
-                p.hl = V3(0, 11, 4); p.hr = V3(0, -11, 4)
-                p.earBack = 0.32 + abs(chomp) * 0.24; p.tailUp = 0.9; p.tailSide = sin(t * 18) * 0.8
+                p.hip = V3(-13, 0, 31); p.chest = V3(10, 0, 22); p.head = V3(22, chomp * 2.5, 40)
+                p.headPitch = -0.22; p.headRoll = chomp * 0.18; p.mouth = 0.45 + abs(chomp) * 0.35
+                p.fl = V3(30, 9.0, 6 + max(0, chomp) * 11); p.fr = V3(30, -9.0, 6 + max(0, -chomp) * 11)
+                p.hl = V3(-14, 8.8, 4.0); p.hr = V3(-14, -8.8, 4.0)
+                p.earBack = 0.32 + abs(chomp) * 0.24; p.tailUp = 0.95; p.tailSide = sin(t * 18) * 0.85
             } else {
+                standUp(&p)
                 let q = (u - 2.2) / 1.8
                 let hop = abs(sin(q * 2 * .pi))
                 p.lift = hop * 12; p.squash = (hop - 0.3) * 0.12
