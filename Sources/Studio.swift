@@ -41,6 +41,7 @@ struct StageView: NSViewRepresentable {
         override var mouseDownCanMoveWindow: Bool { false }
         @objc func tick(_ l: CADisplayLink) {
             let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
+            stage.anim.animal = model.current.animal
             stage.anim.gait = stage.gait
             if stage.anim.finished { stage.anim.play(stage.act, restart: true) }
             stage.anim.step(Float(dt)); cat.render(stage.anim, model.current, bones: stage.bones)
@@ -89,6 +90,7 @@ enum Thumbs {
 
 struct Studio: View {
     @ObservedObject var model: Model
+    @ObservedObject var updater = Updater.shared
     @StateObject var stage = Stage()
     @State var tab = CommandLine.arguments.contains("--cursortab") ? 5 : 0
     @State private var confirmDelete: Style?
@@ -99,11 +101,15 @@ struct Studio: View {
             HStack(spacing: 10) {
                 Image(nsImage: Still.badge(model.current, px: 72, look: model.look).map { NSImage(cgImage: $0, size: NSSize(width: 36, height: 36)) } ?? NSImage()).accessibilityHidden(true)
                 Text("Cat Cursor").font(.system(size: 17, weight: .bold))
+                Text("v\(Updater.currentVersion)").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(model.look.soft)
                 Spacer()
                 looks; languages
                 Toggle(isOn: $model.enabled) { Text(L(model.enabled ? "state.on" : "state.off")).font(.system(size: 13, weight: .semibold)) }.toggleStyle(PlayToggle(look: model.look, style: model.current, plain: true))
                     .accessibilityLabel("Cat cursor")
             }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
+            if updater.availableRelease != nil || updater.state == .installing || { if case .downloading = updater.state { return true }; return false }() {
+                UpdateBanner(look: model.look, updater: updater).padding(.horizontal, 20).padding(.bottom, 6)
+            }
 
             HStack(alignment: .top, spacing: 18) {
                 VStack(spacing: 12) {
@@ -237,15 +243,22 @@ struct StyleEditor: View {
                     HStack(alignment: .bottom) { field(L("edit.emoji"), Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } }), "🐸").frame(width: 90); Button(L("edit.emojiList")) { NSApp.orderFrontCharacterPalette(nil) }.buttonStyle(Pill(look: model.look)) }
                     Button(L("edit.ownPicture")) { model.choosePicture() }.buttonStyle(Pill(look: model.look, fill: .black.opacity(0.08)))
                 } else {
-                    tiles(L("edit.pattern"), Pattern.allCases, s.pattern, \.label, { $0.pattern = $1 }) { $0.pattern = $1 }
+                    tiles(L("edit.character"), Animal.selectable, s.animal, \.label, { $0.animal = $1; if $1 == .tiger { $0.pattern = .tabby } else if $1 == .lion { $0.pattern = .solid } }) {
+                        $0.animal = $1; $0.word = $1.word
+                        if $1 == .tiger { $0.pattern = .tabby; $0.nose = true }
+                        else if $1 == .lion { $0.pattern = .solid; $0.nose = true }
+                    }
+                    if s.animal != .tiger && s.animal != .lion {
+                        tiles(L("edit.pattern"), Pattern.allCases, s.pattern, \.label, { $0.pattern = $1 }) { $0.pattern = $1 }
+                    }
                     color(L("edit.mainColour"), \.fur)
-                    if s.pattern != .solid || s.animal == .bear { color(L("edit.secondColour"), \.fur2) }
+                    if s.pattern != .solid || s.animal == .bear || s.animal == .tiger || s.animal == .lion { color(L("edit.secondColour"), \.fur2) }
                     color(L("edit.insideEars"), \.inner)
                 }
             case 1:
                 slider(L("edit.eyeSize"), .eyeSize, \.eyeSize, 0.6...1.4); slider(L("edit.pupilSize"), .pupilSize, \.pupilSize, 0.3...0.95)
                 color(L("edit.eyes"), \.eye); color(L("edit.pupils"), \.pupil)
-                if s.animal == .cat || s.animal == .bunny || s.animal == .bear { Toggle(isOn: bind(\.nose)) { Text(L("edit.nose")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: model.look, style: s)) }
+                if s.animal == .cat || s.animal == .bunny || s.animal == .bear || s.animal == .tiger || s.animal == .lion { Toggle(isOn: bind(\.nose)) { Text(L("edit.nose")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: model.look, style: s)) }
             case 2:
                 slider(L("edit.body"), .body, \.chub, 0.8...1.35); slider(L("edit.head"), .head, \.head, 0.8...1.25); slider(L("edit.ears"), .ears, \.ears, 0.5...1.5); slider(L("edit.tail"), .tail, \.tail, 0.4...1.3)
                 if s.animal != .bunny && s.animal != .bear { slider(L("edit.fluff"), .fluff, \.fluff, 0.8...3) }
@@ -287,6 +300,12 @@ struct CursorSettings: View {
             Divider()
             toggle("cursor.login", Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
             if let e = model.loginError { Text(e).font(.system(size: 11)).foregroundStyle(.red) }
+            Divider()
+            HStack {
+                Text("v\(Updater.currentVersion)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.black.opacity(0.6))
+                Spacer()
+                UpdateStatusButton(updater: Updater.shared)
+            }
             Divider()
             Text(L("cursor.reactsTitle")).font(.system(size: 12.5, weight: .bold))
             Text(["click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone"].map { L("reacts.\($0)") }.joined(separator: "\n")).font(.system(size: 12)).lineSpacing(4).foregroundStyle(.black.opacity(0.65))

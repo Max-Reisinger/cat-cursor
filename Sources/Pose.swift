@@ -41,21 +41,21 @@ struct Pose {
     var tailUp: Float = 0.98, tailCurl: Float = 0.135, tailSide: Float = 0, tailSideCurl: Float = 0
     var rollX: Float = 0, rollY: Float = 0, lift: Float = 0, hipR: Float = 14.5
     var chestR: Float = 13.5, eyeOpen: Float = 1, mouth: Float = 0, tuck: Float = 0
-    var squash: Float = 0, tailWave: Float = 0.1      // squash > 0 is tall and thin, < 0 is short and wide
+    var squash: Float = 0, tailWave: Float = 0.1, manePuff: Float = 1      // squash > 0 is tall and thin, < 0 is short and wide
 
     /// How fast each joint follows its target, and how much it swings past (1 = not at all). Loose parts swing most.
     static let speed: Pose = {
         var p = Pose(); let feet = V3(repeating: 1.5), one = V3(repeating: 1)
         p.hip = one; p.chest = one; p.head = one * 0.82; p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tailBase = one
         p.headYaw = 0.8; p.headPitch = 0.8; p.headRoll = 0.7; p.earBack = 0.95; p.tailUp = 0.55; p.tailCurl = 0.42; p.tailSide = 0.5; p.tailSideCurl = 0.4
-        p.rollX = 0.8; p.rollY = 0.8; p.lift = 1; p.hipR = 1; p.chestR = 1; p.eyeOpen = 2; p.mouth = 1.4; p.tuck = 1.2; p.squash = 0.9; p.tailWave = 0.6
+        p.rollX = 0.8; p.rollY = 0.8; p.lift = 1; p.hipR = 1; p.chestR = 1; p.eyeOpen = 2; p.mouth = 1.4; p.tuck = 1.2; p.squash = 0.9; p.tailWave = 0.6; p.manePuff = 1.1
         return p
     }()
     static let calm: Pose = {
         var p = Pose(); let feet = V3(repeating: 1), body = V3(repeating: 0.68)
         p.hip = body; p.chest = body; p.head = V3(repeating: 0.55); p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tailBase = V3(repeating: 1)
         p.headYaw = 0.6; p.headPitch = 0.5; p.headRoll = 0.5; p.earBack = 0.35; p.tailUp = 0.75; p.tailCurl = 0.7; p.tailSide = 0.5; p.tailSideCurl = 0.55
-        p.rollX = 0.8; p.rollY = 1; p.lift = 0.8; p.hipR = 0.6; p.chestR = 0.6; p.eyeOpen = 1; p.mouth = 0.7; p.tuck = 1; p.squash = 0.34; p.tailWave = 1
+        p.rollX = 0.8; p.rollY = 1; p.lift = 0.8; p.hipR = 0.6; p.chestR = 0.6; p.eyeOpen = 1; p.mouth = 0.7; p.tuck = 1; p.squash = 0.34; p.tailWave = 1; p.manePuff = 0.45
         return p
     }()
 
@@ -73,10 +73,11 @@ struct Pose {
     static var still: Pose { var p = Pose(); withUnsafeMutableBytes(of: &p) { for i in $0.indices { $0[i] = 0 } }; return p }
 }
 
-enum EyeMode: Float { case open = 0, happy = 1, closed = 2, dizzy = 3 }
+enum EyeMode: Float { case open = 0, happy = 1, closed = 2, dizzy = 3, fierce = 4 }
 
 /// Turns "what the cat is doing" into a pose, blending smoothly between moves.
 final class Animator {
+    var animal = Animal.cat
     private(set) var act = Act.idle
     private(set) var t: Float = 0
     private(set) var time: Float = 0
@@ -145,6 +146,7 @@ final class Animator {
         Pose.spring(&pose, &motion, goal, rate, min(dt, 0.05))
         if keepRoll { pose.rollY = goal.rollY; motion.rollY = 0 }
         pose.squash = max(-0.22, min(0.2, pose.squash)); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck)
+        pose.manePuff = max(0.75, min(1.4, pose.manePuff))
         pose.earBack = max(-0.15, min(1, pose.earBack))
         if act != .roll { pose.tailUp = max(-0.35, pose.tailUp); pose.tailCurl = max(-0.12, pose.tailCurl) }
     }
@@ -153,7 +155,13 @@ final class Animator {
         switch act {
         case .sleep: return t > 0.8 ? .closed : .open
         case .purr, .meow: return .happy
-        case .play: return toy.happy(t) ? .happy : .open
+        case .walk: return animal == .tiger ? .fierce : .open
+        case .sit:
+            if animal == .lion { let u = fmod(time, 7.5); if u > 5.8 && u < 7.05 { return .closed } }
+            return .open
+        case .play:
+            if animal == .tiger && toy == .fish && fmod(t, 6.4) < 2.2 { return .happy }
+            return toy.happy(t) ? .happy : (animal == .tiger && toy == .mouse && fmod(t, 5.6) < 2.8 ? .fierce : .open)
         case .fall: return .dizzy
         case .wake: return t < 0.55 ? .closed : .open
         case .stretch: return t > 0.35 && t < 0.95 ? .closed : .open
@@ -163,8 +171,18 @@ final class Animator {
     /// Extra turn on top of the heading (spinning, turning while purring).
     var spin: Float {
         switch act {
-        case .purr: return smooth(t / 2) * 2 * .pi
+        case .purr:
+            if animal == .tiger { return 0 }
+            if animal == .lion { return sin(t * 2.5) * 0.22 }
+            return smooth(t / 2) * 2 * .pi
         case .fall: return smooth(t / 0.8) * 4 * .pi
+        case .play:
+            // Lion occasionally spins playfully chasing its own tufted tail!
+            if animal == .lion && toy == .yarn {
+                let u = fmod(t, 5.0)
+                if u > 2.4 && u < 4.5 { return smooth((u - 2.4) / 2.1) * 2 * .pi }
+            }
+            return 0
         default: return 0
         }
     }
@@ -187,15 +205,20 @@ final class Animator {
         case .walk: walk(&p)
         case .run: run(&p)
         case .sit: sit(&p)
-        case .play: toy.pose(&p, t)
+        case .play: toy.pose(&p, t, animal: animal)
         case .loading:
             sit(&p)
             p.headRoll = sin(time * 2.6) * 0.2; p.head.y = -sin(time * 2.6) * 2.5
         case .sleep:
-            if t < 0.45 { sit(&p) } else { loaf(&p) }
+            if t < 0.45 { sit(&p) } else { sleepPose(&p) }
         case .wake:
             if t < 0.12 { loaf(&p) } else if t < 0.65 { bow(&p) }
-        case .stretch: if t < 1.1 { bow(&p); p.tailUp += sin(time * 6) * 0.1 }
+        case .stretch:
+            if t < 1.1 {
+                bow(&p); p.tailUp += sin(time * 6) * 0.1
+                if animal == .tiger { p.fl.x += 5; p.fr.x += 5; p.chest.z -= 2 }
+                if animal == .lion { p.manePuff = 1.12; p.mouth = sin(clamp01((t - 0.2) / 0.7) * .pi) * 0.8 }
+            }
         case .drag:
             walk(&p)
             let hl = p.hl, hr = p.hr
@@ -210,6 +233,7 @@ final class Animator {
             p.rollY = rollAngle
         case .fall:
             p.tailUp = 0.5
+            if animal == .lion { p.manePuff = 1.26 }
             if t < 0.8 {
                 run(&p); p.head.z += 4
             } else if t < 2.15 {
@@ -217,34 +241,64 @@ final class Animator {
                 p.rollX = .pi * 0.9; p.lift = 2
                 p.hip = V3(-16, 0, 33); p.chest = V3(12, 0, 34); p.head = V3(34, 0, 37); p.headPitch = -0.85; p.headYaw = 0.35 * viewSide
                 p.fl = V3(14 + k, 8, 1); p.fr = V3(10 - k, -8, 1); p.hl = V3(-20 - k, 8, 1); p.hr = V3(-16 + k, -8, 1)
-                p.tailUp = 0; p.tailCurl = 0.02
+                if animal == .tiger { p.tailUp = -0.3; p.tailCurl = 0.28; p.tailSide = 0.5 } else { p.tailUp = 0; p.tailCurl = 0.02 }
             } else { loaf(&p); p.head.z += 8 }
         }
 
         switch act {
         case .leftPaw, .rightPaw, .bothPaws:
-            let both = act == .bothPaws, hit: Float = 0.07
+            let both = act == .bothPaws, hit: Float = animal == .tiger ? 0.09 : 0.07
             if t < hit {                                   // lift the paw
-                let up = V3(25, 0, 32)
-                p.squash = 0.07
+                let up = animal == .tiger ? V3(23, 0, 38) : (animal == .lion ? V3(24, 0, 34) : V3(25, 0, 32))
+                p.squash = animal == .tiger ? 0.10 : 0.07
+                if animal == .lion { p.manePuff = 1.12 }
                 if both { p.lift = 9; p.fl = up + V3(4, 6, -6); p.fr = up + V3(4, -6, -6); p.chest.z += 6; p.head += V3(0, 0, 5) }
                 else {
                     p.chest += V3(0, 0, 4); p.head += V3(-2, 0, 4)
                     if act == .leftPaw { p.fl = up + V3(0, 7, 0) } else { p.fr = up + V3(0, -7, 0) }
                 }
             } else if t < 0.3 {                            // and slap it down on the pointer
-                p.chest = V3(16, 0, 26); p.head = V3(28, 0, 45); p.headPitch = 0.05
-                if both || act == .leftPaw { p.fl = V3(32, 4, 5) }
-                if both || act == .rightPaw { p.fr = V3(32, -4, 5) }
-                p.tailUp = 1.5; p.squash = both ? -0.12 : -0.07
+                p.chest = V3(16, 0, animal == .tiger ? 23 : 26); p.head = V3(28, 0, animal == .tiger ? 43 : 45); p.headPitch = 0.05
+                let reachX: Float = animal == .tiger ? 36 : (animal == .lion ? 34 : 32)
+                if both || act == .leftPaw { p.fl = V3(reachX, animal == .tiger ? 2 : 4, 4.5) }
+                if both || act == .rightPaw { p.fr = V3(reachX, animal == .tiger ? -2 : -4, 4.5) }
+                p.tailUp = 1.4; p.squash = both ? -0.14 : (animal == .tiger ? -0.12 : -0.07)
+                if animal == .lion { p.manePuff = 1.08 }
             }
         case .meow:
             let k = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
-            p.squash = 0.07 * k; p.headPitch = 0.24 + 0.3 * k; p.head.z += 3 * k; p.mouth = k; p.earBack = 0.35 * k
+            if animal == .tiger {
+                // Brief crouch windup then skyward tiger roar!
+                let windup = t < 0.14 ? sin(t / 0.14 * .pi) : 0
+                p.chest.z -= 5 * windup
+                p.squash = 0.08 * k; p.headPitch = 0.22 + 0.34 * k; p.head.z += 4 * k; p.mouth = k; p.earBack = 0.45 * k
+                p.tailUp = 0.8 + 0.25 * k
+            } else if animal == .lion {
+                // Savanna lion roar: mane puffs out 24% bigger!
+                p.manePuff = 1.0 + 0.24 * k
+                p.squash = 0.09 * k; p.headPitch = 0.22 + 0.32 * k; p.head.z += 4.5 * k; p.mouth = k; p.earBack = 0.28 * k
+                p.tailUp = 0.72 + 0.22 * k
+            } else {
+                p.squash = 0.07 * k; p.headPitch = 0.24 + 0.3 * k; p.head.z += 3 * k; p.mouth = k; p.earBack = 0.35 * k
+            }
         case .purr:
-            p.head.y = sin(time * 40) * 0.5; p.hip.y = -sin(time * 40) * 0.5; p.headPitch = 0.22
-            let f = phase * 1
-            p.fl += foot(f, 3, 4); p.hr += foot(f, 3, 4); p.fr += foot(f + 0.5, 3, 4); p.hl += foot(f + 0.5, 3, 4)
+            if animal == .tiger {
+                // Authentic tiger chuffing & friendly side-to-side head rub!
+                p.chest.z -= 3; p.head.z -= 2
+                p.headRoll = sin(time * 7.5) * 0.24; p.headYaw = sin(time * 7.5) * 0.32; p.headPitch = 0.14
+                p.tailUp = 0.75; p.tailSide = sin(time * 5.0) * 0.5
+                let f = phase
+                p.fl += foot(f, 3, 3.5); p.fr += foot(f + 0.5, 3, 3.5)
+            } else if animal == .lion {
+                // Pride head-rub (nuzzle) with gentle fluffy mane sway!
+                p.headRoll = sin(time * 5.5) * 0.22; p.headYaw = sin(time * 5.5) * 0.26; p.headPitch = 0.18
+                p.manePuff = 1.08 + 0.05 * sin(time * 11)
+                p.tailSide = sin(time * 3.8) * 0.55
+            } else {
+                p.head.y = sin(time * 40) * 0.5; p.hip.y = -sin(time * 40) * 0.5; p.headPitch = 0.22
+                let f = phase * 1
+                p.fl += foot(f, 3, 4); p.hr += foot(f, 3, 4); p.fr += foot(f + 0.5, 3, 4); p.hl += foot(f + 0.5, 3, 4)
+            }
         default: break
         }
 
@@ -269,7 +323,34 @@ final class Animator {
     }
 
     private func walk(_ p: inout Pose) {
-        let a: Float = 11, w = phase * 2 * .pi
+        let w = phase * 2 * .pi
+        if animal == .tiger {
+            // Low stalking crouch! Shoulders dropped, focused forward head, low swishing tail.
+            let a: Float = 12
+            p.hip = V3(-19, 0, 27); p.chest = V3(12, 0, 22); p.head = V3(28, 0, 38)
+            p.headPitch = -0.14; p.earBack = 0.22
+            p.fl = V3(16, 7.5, 5) + foot(phase, a, 6); p.hr = V3(-20, -8, 5) + foot(phase + 0.08, a, 5.5)
+            p.fr = V3(16, -7.5, 5) + foot(phase + 0.5, a, 6); p.hl = V3(-20, 8, 5) + foot(phase + 0.58, a, 5.5)
+            let bob = sin(w * 2) * 1.1
+            p.hip.z += bob; p.chest.z -= bob * 0.5; p.head.z -= bob * 0.3
+            p.hip.y = sin(w) * 1.6; p.chest.y = -sin(w) * 1.2
+            p.tailBase = V3(-13, 0, 3); p.tailUp = -0.12 + sin(w * 2) * 0.05; p.tailSide = sin(w) * 0.42; p.tailCurl = 0.12; p.tailWave = 0.18
+            return
+        }
+        if animal == .lion {
+            // Regal proud savanna stride: elevated chest & head, steady powerful steps, swaying tail tuft.
+            let a: Float = 11.5
+            p.hip = V3(-17, 0, 34); p.chest = V3(12, 0, 38); p.head = V3(23, 0, 64)
+            p.headPitch = 0.22; p.manePuff = 1.03
+            p.fl = V3(14, 7.5, 5) + foot(phase, a, 7.5); p.hr = V3(-20, -8, 5) + foot(phase + 0.08, a, 6.5)
+            p.fr = V3(14, -7.5, 5) + foot(phase + 0.5, a, 7.5); p.hl = V3(-20, 8, 5) + foot(phase + 0.58, a, 6.5)
+            let bob = sin(w * 2) * 1.4
+            p.hip.z += bob; p.chest.z -= bob * 0.4; p.head.z -= bob * 0.35
+            p.hip.y = sin(w) * 1.0; p.chest.y = -sin(w) * 0.8; p.headRoll = sin(w) * 0.035
+            p.tailBase = V3(-12, 0, 6); p.tailUp = 0.18 + sin(w * 2) * 0.06; p.tailSide = sin(w) * 0.45; p.tailCurl = 0.16; p.tailWave = 0.15
+            return
+        }
+        let a: Float = 11
         p.fl += foot(phase, a, 8); p.hr += foot(phase + 0.08, a, 7); p.fr += foot(phase + 0.5, a, 8); p.hl += foot(phase + 0.58, a, 7)
         let bob = sin(w * 2) * 1.6
         p.hip.z += bob; p.chest.z -= bob * 0.6; p.head.z -= bob * 0.5; p.head.x += sin(w * 2 + 0.6) * 0.9
@@ -279,17 +360,60 @@ final class Animator {
     private func run(_ p: inout Pose) {
         let w = phase * 2 * .pi, s = sin(w), c = cos(w)
         p.hip = V3(-18 - s * 4, 0, 29 + c * 4); p.chest = V3(12 + s * 4, 0, 30 - c * 3); p.head = V3(27 + s * 3, 0, 50 - c * 2.5)
-        p.lift = max(0, s) * 7
+        p.lift = max(0, s) * (animal == .tiger ? 9.5 : 7)
         p.fl = V3(14 + s * 20, 6, 5 + max(0, c) * 9); p.fr = V3(14 + sin(w - 0.5) * 20, -6, 5 + max(0, cos(w - 0.5)) * 9)
         p.hl = V3(-17 - s * 19, 6.5, 5 + max(0, -c) * 7); p.hr = V3(-17 - sin(w - 0.4) * 19, -6.5, 5 + max(0, -cos(w - 0.4)) * 7)
-        p.squash = s * 0.05; p.tailUp = 0.6 + c * 0.2; p.tailCurl = 0.07 + s * 0.05; p.tailWave = 0.16; p.earBack = 0.35; p.hipR = 13.5; p.chestR = 12.5
+        p.squash = s * (animal == .tiger ? 0.07 : 0.05); p.tailUp = (animal == .tiger ? 0.35 : 0.6) + c * 0.2; p.tailCurl = 0.07 + s * 0.05; p.tailWave = 0.16; p.earBack = animal == .tiger ? 0.46 : 0.35; p.hipR = 13.5; p.chestR = 12.5
+        if animal == .lion { p.head.z += 4; p.manePuff = 1.07 }
     }
     private func sit(_ p: inout Pose) {
         let b = sin(time * 2.1)
+        if animal == .lion {
+            // Classic regal Sphinx pose (狮身人面像) with periodic cozy lion yawn!
+            p.hip = V3(-14, 0, 17); p.chest = V3(10, 0, 28 + b * 0.5); p.head = V3(17, 0, 55 + b * 0.8); p.hipR = 17.5 + b * 0.2; p.chestR = 15.2
+            p.fl = V3(30, 6.5, 5); p.fr = V3(30, -6.5, 5); p.hl = V3(-6, 12, 5); p.hr = V3(-6, -12, 5)
+            p.tailBase = V3(-13, 0, -6); p.tailUp = -0.05; p.tailCurl = 0.08 + max(0, sin(time * 1.1)) * 0.07
+            p.tailSide = 0.92 + sin(time * 0.8) * 0.14; p.tailSideCurl = 0.30 + sin(time * 0.8 - 0.8) * 0.08; p.tailWave = 0
+            let u = fmod(time, 7.5)
+            if u > 5.8 && u < 7.05 {
+                let yk = sin((u - 5.8) / 1.25 * .pi)
+                p.mouth = yk * 0.92; p.headPitch = 0.18 + 0.18 * yk; p.manePuff = 1.0 + 0.08 * yk
+            }
+            return
+        }
+        if animal == .tiger {
+            // Alert crouch-watch: muscular front stance, keen ears, slow flicking tail tip.
+            p.hip = V3(-10, 0, 18); p.chest = V3(6, 0, 35 + b * 0.5); p.head = V3(12, 0, 58 + b * 0.8); p.hipR = 18.0 + b * 0.2; p.chestR = 15.2
+            p.fl = V3(16, 6.5, 5); p.fr = V3(16, -6.5, 5); p.hl = V3(4, 12, 5); p.hr = V3(4, -12, 5)
+            p.tailBase = V3(-13, 0, -9); p.tailUp = -0.06; p.tailCurl = 0.10 + max(0, sin(time * 1.6)) * 0.12
+            p.tailSide = 0.90 + sin(time * 1.1) * 0.18; p.tailSideCurl = 0.26 + sin(time * 1.1 - 0.8) * 0.10; p.tailWave = 0
+            return
+        }
         p.hip = V3(-8, 0, 17); p.chest = V3(4, 0, 38 + b * 0.5); p.head = V3(9, 0, 63 + b * 0.8); p.hipR = 18.5 + b * 0.2; p.chestR = 14.5
         p.fl = V3(12, 5, 5); p.fr = V3(12, -5, 5); p.hl = V3(5, 11, 5); p.hr = V3(5, -11, 5)
         p.tailBase = V3(-13, 0, -10); p.tailUp = -0.1; p.tailCurl = 0.07 + max(0, sin(time * 1.3)) * 0.09
         p.tailSide = 0.85 + sin(time * 0.9) * 0.12; p.tailSideCurl = 0.25 + sin(time * 0.9 - 0.8) * 0.07; p.tailWave = 0
+    }
+    private func sleepPose(_ p: inout Pose) {
+        let b = sin(time * 1.5)
+        if animal == .tiger {
+            // Tigers love napping on their side/belly-up to cool off!
+            p.rollX = .pi * 0.72; p.lift = 2
+            p.hip = V3(-14, 0, 26 + b * 0.6); p.chest = V3(10, 0, 26 + b * 0.5); p.head = V3(26, 2, 28 + b * 0.5)
+            p.hipR = 17.0 + b * 0.4; p.chestR = 15.0; p.headPitch = -0.35; p.headRoll = 0.2
+            p.fl = V3(16, 10, 6); p.fr = V3(14, -9, 10); p.hl = V3(-18, 10, 6); p.hr = V3(-15, -9, 10)
+            p.tailBase = V3(-13, 0, -4); p.tailUp = -0.1; p.tailCurl = 0.14; p.tailSide = 0.65; p.tailSideCurl = 0.28; p.tailWave = 0
+            return
+        }
+        if animal == .lion {
+            // Lion sleeps 18h/day with chin tucked peacefully onto big outstretched paws!
+            p.hip = V3(-14, 0, 15 + b * 0.5); p.chest = V3(8, 0, 15); p.head = V3(22, 0, 21 + b * 0.5)
+            p.hipR = 17.5 + b * 0.5; p.chestR = 15.0; p.headPitch = -0.10; p.headRoll = 0.10; p.manePuff = 1.05
+            p.fl = V3(29, 7, 5); p.fr = V3(29, -7, 5); p.hl = V3(-8, 12, 5); p.hr = V3(-8, -12, 5)
+            p.tailBase = V3(-13, 0, -8); p.tailUp = 0; p.tailCurl = 0.02; p.tailSide = 1; p.tailSideCurl = 0.42; p.tailWave = 0
+            return
+        }
+        loaf(&p)
     }
     private func loaf(_ p: inout Pose) {
         let b = sin(time * 1.6)

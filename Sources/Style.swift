@@ -2,9 +2,10 @@ import AppKit
 import simd
 
 enum Animal: String, Codable, CaseIterable, Identifiable {
-    case cat, fox, bunny, bear, dog, picture
+    case cat, fox, bunny, bear, dog, picture, tiger, lion
     var id: String { rawValue }
     var label: String { L("animal.\(rawValue)") }
+    static let selectable: [Animal] = [.cat, .tiger, .lion]
     var word: String {
         switch self {
         case .cat: return "MEOW!"
@@ -13,6 +14,8 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
         case .bear: return "ROAR!"
         case .dog: return "WOOF!"
         case .picture: return "HEY!"
+        case .tiger: return "RAWR!"
+        case .lion: return "ROAR!"
         }
     }
 }
@@ -70,11 +73,16 @@ struct Style: Codable, Identifiable, Equatable {
         // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
         Style(id: "voltpaw", name: "Voltpaw", animal: .cat, pattern: .hood, fur: "FFD9A0", fur2: "4B2A9B", eye: "FFFFFF", pupil: "1B1036", pupilSize: 0.72, inner: "FFC83D", nose: true, accent: "27C4F5", accessory: .cape, accessoryColor: "FFC21F", word: "ZAP!", hero: .lightning),
         Style(id: "duskclaw", name: "Duskclaw", animal: .cat, pattern: .hood, fur: "8D8797", fur2: "1E1B2B", eye: "7CF0B4", pupil: "10131A", pupilSize: 0.5, inner: "4A3F6B", accent: "7A4FE0", accessory: .cape, accessoryColor: "5038B0", word: "POOF!", hero: .shadow),
+        // Big cats: Tigers & Lions with species-specific behaviors and sounds.
+        Style(id: "tiger", name: "Tiger", animal: .tiger, pattern: .tabby, fur: "F28D28", fur2: "1E1918", eye: "FFC840", pupil: "14100E", pupilSize: 0.70, inner: "E89B82", nose: true, accent: "F28D28", chub: 1.06, word: "RAWR!"),
+        Style(id: "whitetiger", name: "White Tiger", animal: .tiger, pattern: .tabby, fur: "F4F2EE", fur2: "25272E", eye: "68C7F0", pupil: "101620", pupilSize: 0.68, outline: "DCE2EC", inner: "EFA8AC", nose: true, accent: "68C7F0", chub: 1.06, word: "RAWR!"),
+        Style(id: "lion", name: "Lion", animal: .lion, pattern: .solid, fur: "F0B856", fur2: "8D4A1F", eye: "F7B733", pupil: "19120D", pupilSize: 0.70, inner: "E6A77C", nose: true, accent: "E5A82E", chub: 1.05, word: "ROAR!"),
+        Style(id: "whitelion", name: "White Lion", animal: .lion, pattern: .solid, fur: "F6EFE2", fur2: "C89B54", eye: "E8AE38", pupil: "1B1510", pupilSize: 0.68, outline: "E5DEC9", inner: "EAB49A", nose: true, accent: "D9A542", chub: 1.05, word: "ROAR!"),
     ]
     /// What people read. A style is saved with its English words, and words somebody typed are never translated.
     var title: String { let b = Style.builtins.first { $0.id == id }; return b?.name == name ? L("style.\(id)") : name }
     var says: String { Style.words[word].map { L("word.\($0)") } ?? word }
-    private static let words = ["MEOW!": "meow", "YIP!": "yip", "SQUEAK!": "squeak", "ROAR!": "roar", "WOOF!": "woof", "HEY!": "hey", "RIBBIT!": "ribbit", "ZAP!": "zap", "FWOOSH!": "fwoosh", "BRRR!": "brrr", "BOOM!": "boom", "POOF!": "poof", "TA-DA!": "tada"]
+    private static let words = ["MEOW!": "meow", "YIP!": "yip", "SQUEAK!": "squeak", "ROAR!": "roar", "RAWR!": "rawr", "WOOF!": "woof", "HEY!": "hey", "RIBBIT!": "ribbit", "ZAP!": "zap", "FWOOSH!": "fwoosh", "BRRR!": "brrr", "BOOM!": "boom", "POOF!": "poof", "TA-DA!": "tada"]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
     static func random() -> Style {
@@ -82,9 +90,9 @@ struct Style: Codable, Identifiable, Equatable {
         var s = Style()
         s.id = UUID().uuidString
         s.name = L("surprise.names").split { ",，、".contains($0) }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.randomElement() ?? "Biscuit"
-        s.animal = .cat
+        s.animal = [Animal.cat, .cat, .tiger, .lion].randomElement()!
         s.word = s.animal.word
-        s.pattern = Pattern.allCases.filter { $0.rawValue < 6 }.randomElement()!
+        s.pattern = s.animal == .tiger ? .tabby : (s.animal == .lion ? .solid : Pattern.allCases.filter { $0.rawValue < 6 }.randomElement()!)
         let h = CGFloat.random(in: 0...1), dark = Bool.random()
         s.fur = hex(h, .random(in: 0.15...0.7), dark ? .random(in: 0.1...0.35) : .random(in: 0.75...1))
         s.fur2 = hex(h + .random(in: -0.08...0.08), .random(in: 0.2...0.7), dark ? .random(in: 0.6...1) : .random(in: 0.3...0.6))

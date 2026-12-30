@@ -22,7 +22,7 @@ struct Uniforms {
     var p2 = SIMD4<Float>()         // mouth, spinner (-1 = none), nose, eye size
     var p3 = SIMD4<Float>()         // shadow alpha, pupil size, animal, unused
 }
-enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle }
+enum Part: Float { case body = 0, neck, head, foreleg, forelow, hindleg, hindlow, paw, ear, tail, acc, white, muzzle, mane, tailTuft }
 
 struct RigFrame {
     var prims: [Prim] = []
@@ -64,37 +64,61 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     }
 
     // Torso
-    let isCat = s.animal == .cat
+    let isCat = s.animal == .cat, isTiger = s.animal == .tiger, isLion = s.animal == .lion, isBigCat = isTiger || isLion
     let rollMag = max(abs(pose.rollX), abs(pose.rollY))
-    let compactW: Float = isCat ? clamp01(1 - pose.tuck * 2) * (1 - smooth((rollMag - 0.05) / 0.2)) : 0
+    let compactW: Float = (isCat || isTiger) ? clamp01(1 - pose.tuck * 2) * (1 - smooth((rollMag - 0.05) / 0.2)) : 0
     let sitW: Float = compactW * smooth((24 - pose.hip.z) / 6) * smooth((pose.chest.z - 29) / 8)
     let hipPos = pose.hip
     let axis = simd_normalize(pose.chest - hipPos)
     let dorsal = simd_normalize(V3(-axis.z, 0, axis.x) + V3(0, 0, 0.001))
-    let hr = pose.hipR * s.chub * (isCat ? mix(1.07, 1.18, sitW) : 1)
-    let cr = pose.chestR * s.chub * (isCat ? mix(1.06, 0.96, sitW) : 1)
+    let hr = pose.hipR * s.chub * (isCat ? mix(1.07, 1.18, sitW) : (isBigCat ? mix(1.05, 1.12, sitW) : 1))
+    let cr = pose.chestR * s.chub * (isCat ? mix(1.06, 0.96, sitW) : (isBigCat ? mix(1.07, 0.98, sitW) : 1))
     add(hipPos, hr, pose.chest, cr, .body, k: 0, up: dorsal)
     if sitW > 0.02 {
         // Wide smooth A-frame bell base when sitting; side=2 marks silhouette/shading helper so longitudinal markings stay on pr[0].
-        let bw: Float = 10.2 * s.chub * sitW
-        let br: Float = max(2.0, 14.0 * s.chub * (0.45 + 0.55 * sitW))
+        let bw: Float = (isTiger ? 9.2 : 10.2) * s.chub * sitW
+        let br: Float = max(2.0, (isTiger ? 13.4 : 14.0) * s.chub * (0.45 + 0.55 * sitW))
         add(hipPos + V3(4.5, -bw, -3.5), br, hipPos + V3(4.5, bw, -3.5), br, .body, k: 11.5 * sitW, up: dorsal, side: 2)
-        add(hipPos + V3(3.0, -bw * 0.65, 6), br * 0.88, hipPos + V3(3.0, bw * 0.65, 6), br * 0.88, .body, k: 12.0 * sitW, up: dorsal, side: 2)
+        if isCat {
+            add(hipPos + V3(3.0, -bw * 0.65, 6), br * 0.88, hipPos + V3(3.0, bw * 0.65, 6), br * 0.88, .body, k: 12.0 * sitW, up: dorsal, side: 2)
+        }
     }
 
     // Head frame
     let cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll)
     let F = V3(cyaw * cp, syaw * cp, sp), L0 = V3(-syaw, cyaw, 0), U0 = simd_cross(F, L0)
     let L = L0 * cr2 + U0 * sr, U = U0 * cr2 - L0 * sr
-    let hs = max(0.4, s.head) * (isCat ? 1.16 : 1.1)
-    let headPos = pose.head + V3(0, 0, -4.5 * sitW)
+    let hs = max(0.4, s.head) * (isTiger ? 1.18 : (isCat || isLion ? 1.16 : 1.1))
+    let headPos = pose.head + V3(0, 0, (isCat ? -4.5 : (isTiger ? -2.2 : 0)) * sitW)
     func H(_ f: Float, _ l: Float, _ u: Float) -> V3 { headPos + (F * f + L * l + U * u) * hs }
     let neckEnd = simd_mix(pose.chest, headPos, V3(repeating: 0.56))
-    let R = (isCat ? 19.8 : 19) * hs
+    let R = (isBigCat ? 20.0 : (isCat ? 19.8 : 19)) * hs
     if isCat {
         add(pose.chest, cr * mix(0.94, 0.90, sitW), neckEnd, mix(13.4, 11.8, sitW) * hs, .neck, k: mix(10.5, 9.0, sitW), up: dorsal)
         add(H(-0.4, 0, 1.0), 18.2 * hs, H(1.5, 0, -1.6), 17.4 * hs, .head, k: 10.0, up: U)
         add(H(0.8, -3.4, -2.6), 15.0 * hs, H(0.8, 3.4, -2.6), 15.0 * hs, .head, k: 10.5, up: U)
+    } else if isBigCat {
+        add(pose.chest, cr * 0.95, neckEnd, 13.6 * hs, .neck, k: 10.0, up: dorsal)
+        add(H(-0.6, 0, 1.0), 18.4 * hs, H(1.4, 0, -1.6), 17.6 * hs, .head, k: 10.0, up: U)
+        add(H(1.0, -4.6, -2.8), 14.8 * hs, H(1.0, 4.6, -2.8), 14.8 * hs, .head, k: 10.5, up: U)
+        // Soft plush big-cat muzzle pads
+        add(H(11.4, -2.4, -5.2), 7.5 * hs, H(11.4, 2.4, -5.2), 7.5 * hs, .muzzle, k: 5.5, up: U)
+        if isLion {
+            // Fluffy 3D scalloped radial mane that puffs up when roaring or shaking and trails slightly in wind!
+            let mp = max(0.75, pose.manePuff) * (0.85 + 0.15 * min(2.2, max(0.6, s.fluff)))
+            let ringR: Float = 18.0 * mp
+            let windLag: Float = -wind * 2.4
+            let puffs = 12
+            for i in 0..<puffs {
+                let ang = Float(i) / Float(puffs) * 2 * .pi + 0.14
+                let alt: Float = (i % 2 == 0) ? 1.07 : 0.96
+                let rad: Float = (9.5 + (i % 2 == 0 ? 1.15 : 0.0)) * hs * (0.84 + 0.16 * mp)
+                let pCenter = H(-5.8 + windLag * 0.5, cos(ang) * ringR * alt, sin(ang) * ringR * alt - 1.0)
+                let pBack = H(-12.5 + windLag, cos(ang) * ringR * 0.86, sin(ang) * ringR * 0.86 - 1.8)
+                add(pCenter, rad, pBack, rad * 0.92, .mane, k: 4.4, up: U)
+            }
+            add(H(-4.0, -5.5, -14.8 * mp), 10.4 * hs * mp, H(-4.0, 5.5, -14.8 * mp), 10.4 * hs * mp, .mane, k: 5.5, up: U)
+        }
     } else {
         add(pose.chest, cr * 0.92, neckEnd, 13 * hs, .neck, k: 9, up: dorsal)
         add(H(-1.5, 0, 2), 18 * hs, H(3, 0, -3), 16 * hs, .head, k: 8, up: U)
@@ -122,6 +146,13 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(H(-2, side * 13, 12), 6, tip, 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
             add(tip, 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
             earTips.append(H(-2, side * 13, 18))
+        case .tiger, .lion:
+            let fwd: Float = isLion ? 0.6 : -1.5
+            let earBase = H(fwd - 3 * back, side * 12.2, 11.8)
+            let earTip = H(fwd - 0.6 - 5 * back, side * (13.6 + 1.5 * back), 16.8 - 2.5 * back)
+            let er: Float = (isLion ? 7.0 : 7.6) * hs * (0.72 + 0.28 * e)
+            add(earBase, er * 0.95, earTip, er, .ear, k: 3.5, up: F, side: side)
+            earTips.append(earTip + U * er * 0.5)
         default:
             // Cat ears use a single smooth convex leaf-cone in the shader (zero segment facets).
             if isCat {
@@ -154,6 +185,14 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: mix(6.8, 8.0, sitW), t1: 0.5)
             add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 4.0, t0: 0.5)
             add(paw, r2, foot, r2 - 0.2, .paw, k: 2.0)
+        } else if isBigCat {
+            let sc = 0.96 * max(0.75, s.chub)
+            let r0 = mix(front ? 9.2 : 10.2, 8.0, sitW) * sc
+            let r1 = mix(front ? 7.6 : 8.0, 7.0, sitW) * sc
+            let r2 = mix(7.3, 6.6, sitW) * sc
+            add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: mix(6.5, 7.6, sitW), t1: 0.5)
+            add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 4.0, t0: 0.5)
+            add(paw, r2, foot, r2 - 0.15, .paw, k: 2.0)
         } else {
             add(root, front ? 8 : 9.4, knee, 6.7, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
             add(knee, 6.7, paw, 6, front ? .forelow : .hindlow, k: 4, t0: 0.5)
@@ -184,21 +223,31 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
         let n = pose.hip + V3(-hr * 0.95, 0, 4)
         add(n, 7 * s.tail, n + V3(-1, 0, 1), 7 * s.tail, s.animal == .bunny ? .white : .tail, k: 1)
     } else {
-        let n = 18, seg = (isCat ? 64 : 60) * s.tail * (1 - pose.tuck * 0.55) / Float(n)
+        let n = 18, seg = (isTiger ? 66 : (isCat ? 64 : (isLion ? 56 : 60))) * s.tail * (1 - pose.tuck * 0.55) / Float(n)
         for i in 0..<n {
             let dir = V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el))
             var q = tp + dir * seg
             if !rolling { q.z = max(q.z, 4.5) }
             let t0 = Float(i) / Float(n), t1 = Float(i + 1) / Float(n)
             func rad(_ t: Float) -> Float {
-                let thin = isCat ? (5.2 - 3.0 * t) : (5.2 - 2.2 * t)
-                return thin + (s.fluff - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86)) + (t == 0 ? 0.8 : 0)
+                let thin = isTiger ? (5.8 - 1.9 * t) : (isLion ? (4.6 - 1.8 * t) : (isCat ? (5.2 - 3.0 * t) : (5.2 - 2.2 * t)))
+                let fl = isLion ? 0.0 : (s.fluff - 1) * 4.2 * sin(.pi * min(1, 0.12 + t * 0.86))
+                return thin + fl + (t == 0 ? 0.8 : 0)
             }
-            add(tp, rad(t0), q, rad(t1), .tail, k: i == 0 ? (isCat ? 9.5 : 7) : (isCat ? 2.4 : 1.5), up: V3(-1, 0, 0), t0: t0, t1: t1)
+            add(tp, rad(t0), q, rad(t1), .tail, k: i == 0 ? (isCat || isBigCat ? 9.2 : 7) : (isCat || isBigCat ? 2.3 : 1.5), up: V3(-1, 0, 0), t0: t0, t1: t1)
             tp = q; tailBones.append(flat(q))
             // Curls more towards the tip, with a slow wave running down it.
             let u = Float(i) / Float(n - 1), share = 7 / Float(n) * (0.55 + 0.9 * u)
             el += pose.tailCurl * 1.16 * share; sd += (pose.tailSideCurl + pose.tailWave * sin(time * 3.2 - u * 3.4)) * share
+        }
+        if isLion {
+            let dir = V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el))
+            let tf = 0.82 + 0.18 * min(2.2, max(0.6, s.fluff))
+            let q1 = tp + dir * (7.2 * s.tail * (1 - pose.tuck * 0.4))
+            let q2 = q1 + dir * (5.2 * s.tail * (1 - pose.tuck * 0.4))
+            add(tp, 5.6 * tf, q1, 8.2 * tf, .tailTuft, k: 2.5, up: V3(0, 0, 1))
+            add(q1, 7.6 * tf, q2, 3.0 * tf, .tailTuft, k: 2.0, up: V3(0, 0, 1))
+            tailBones.append(flat(q1)); tailBones.append(flat(q2))
         }
     }
 
@@ -206,8 +255,8 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     switch s.accessory {
     case .none: break
     case .collar, .bow:
-        let n = simd_mix(pose.chest, headPos, V3(repeating: isCat ? 0.34 : 0.42)), f = simd_normalize(headPos - pose.chest)
-        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isCat ? 14.2 : 12.6) * max(s.chub, hs)
+        let n = simd_mix(pose.chest, headPos, V3(repeating: isCat || isBigCat ? 0.34 : 0.42)), f = simd_normalize(headPos - pose.chest)
+        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isBigCat ? 15.2 : (isCat ? 14.2 : 12.6)) * max(s.chub, hs)
         var prev = n + fw * r * 0.9
         for i in 1...10 {
             let a = Float(i) / 10 * 2 * .pi, q = n + (fw * cos(a) * 0.9 + V3(0, 1, 0) * sin(a)) * r
@@ -234,7 +283,7 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
         var prev = o + fw * r * 0.9
         for i in 1...10 { let g = Float(i) / 10 * 2 * .pi, q = o + (fw * cos(g) * 0.9 + V3(0, 1, 0) * sin(g)) * r; add(prev, 2.8, q, 2.8, .acc, k: 0); prev = q }
     case .santa:
-        let tilt = sin(time * 2) * 2, hz: Float = isCat ? 16.5 : 14.5
+        let tilt = sin(time * 2) * 2, hz: Float = isLion ? 21.0 : (isCat || isTiger ? 16.5 : 14.5)
         var prev = H(1, 12.5, hz)
         for i in 1...10 { let a = Float(i) / 10 * 2 * .pi, q = H(1 + 10 * -sin(a), 12.5 * cos(a), hz); add(prev, 3.6, q, 3.6, .white, k: 0); prev = q }
         add(H(0, 0, hz + 2.5), 11.5, H(-5, 4, hz + 18.5), 5.5, .acc, k: 0)
@@ -251,7 +300,7 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
     let l3 = V3(furC.x, furC.y, furC.z)
     out.u.line = SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.22 : l3 * 0.74, 1)
-    out.u.p1 = SIMD4(Float(s.pattern.rawValue), (isCat ? 4.2 : 3.4) * max(0, s.outlineWidth), eyes.rawValue, pose.eyeOpen)
+    out.u.p1 = SIMD4(Float(s.pattern.rawValue), (isCat || isBigCat ? 4.2 : 3.4) * max(0, s.outlineWidth), eyes.rawValue, pose.eyeOpen)
     out.u.p2 = SIMD4(pose.mouth, spinner, s.nose ? 1 : 0, max(0.3, s.eyeSize))
     out.u.p3 = SIMD4(0.17 * shadow, clamp01(s.pupilSize), Float(Animal.allCases.firstIndex(of: s.animal)!), 0)
     out.u.view.z = Float(out.prims.count); out.u.view.w = time

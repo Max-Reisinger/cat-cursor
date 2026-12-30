@@ -120,8 +120,21 @@ enum SelfTest {
             }
             Lang.use("en")
         }
-        // Heroes
-        check("cat-only built-ins and heroes", Style.builtins.allSatisfy { $0.animal == .cat } && Style.builtins.filter { $0.power != .none }.count == 2)
+        // Updater version comparison & URL trust checks
+        check("updater version compare", Updater.isNewer("v1.6", than: "1.5") && Updater.isNewer("1.6.1", than: "1.6") && Updater.isNewer("v2.0", than: "1.9.9") && !Updater.isNewer("v1.6", than: "1.6") && !Updater.isNewer("v1.5.9", than: "1.6"))
+        check("updater trusted URLs", Updater.isTrustedURL(Updater.fallbackDownload) && !Updater.isTrustedURL(URL(string: "http://github.com/a/b.zip")!) && !Updater.isTrustedURL(URL(string: "https://evil.example.com/a.zip")!))
+        // Felines & Heroes
+        check("feline built-ins and heroes", Style.builtins.allSatisfy { [.cat, .tiger, .lion].contains($0.animal) } && Style.builtins.filter { $0.power != .none }.count == 2)
+        // Tiger & Lion habit behaviors
+        for (sp, name) in [(Animal.tiger, "tiger"), (Animal.lion, "lion")] {
+            let bf = fresh(); bf.animal = sp
+            let bw = run(1, bf) { t, _ in at(500 + 90 * t, 500) }
+            check("\(name) walks with species gait", bw.contains(.walk) && (sp == .tiger ? bf.anim.pose.chest.z < 26 : bf.anim.pose.chest.z > 34))
+            let br = run(0.3, bf) { _, i in var m = at(500, 500); m.volume = i == 1 ? 0.8 : nil; return m }
+            check("\(name) roars on volume", br.contains(.meow) && (sp == .lion ? bf.anim.pose.manePuff > 1.05 : bf.anim.pose.mouth > 0.2))
+            let bs = run(30, bf) { _, _ in at(500, 500) }
+            check("\(name) rests with species habit", bs.contains(.sit) && (sp == .lion ? bf.anim.act == .sleep : true))
+        }
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#
         check("styles saved before heroes still open", (try? JSONDecoder().decode(Style.self, from: Data(old.utf8)))?.power == Power.none)
         for s in Style.builtins {

@@ -35,9 +35,33 @@ enum Plaything: String, CaseIterable, Identifiable {
     static func bat(_ t: Float) -> (side: Float, along: Float, high: Bool) { let c = t / 0.75, n = Int(c); return (n % 2 == 0 ? 1 : -1, frac(c), n % 5 == 4) }
 
     /// The pose that goes with the toy.
-    func pose(_ p: inout Pose, _ t: Float) {
+    func pose(_ p: inout Pose, _ t: Float, animal: Animal = .cat) {
         let y = spot(t).p.y, z = spot(t).p.z
         p.tailBase = V3(-13, 0, -4); p.tailUp = 0.35; p.tailCurl = 0.1; p.tailSide = sin(t * 5) * 0.6; p.tailSideCurl = sin(t * 5 - 0.9) * 0.12
+        // Lion exclusive quirk during yarn play: periodically curls around chasing its own tufted tail!
+        if animal == .lion && (self == .yarn || self == .none) {
+            let u = fmod(t, 5.0)
+            if u > 2.4 && u < 4.5 {
+                let k = sin((u - 2.4) / 2.1 * .pi)
+                p.hip = V3(-14, 4 * k, 28); p.chest = V3(10, -4 * k, 29); p.head = V3(18, -8 * k, 46)
+                p.headYaw = -0.85 * k; p.headPitch = -0.15; p.manePuff = 1.12
+                p.fl = V3(18, 6, 5 + 6 * abs(sin(t * 9))); p.fr = V3(18, -6, 5 + 6 * abs(cos(t * 9)))
+                p.tailUp = 0.55; p.tailSide = -1.1 * k; p.tailSideCurl = -0.45 * k; p.tailCurl = 0.25
+                return
+            }
+        }
+        // Tiger exclusive quirk during fish play: enthusiastic water splashing!
+        if animal == .tiger && self == .fish {
+            let u = fmod(t, 6.4)
+            if u < 2.4 {
+                let q = frac(u / 0.6), left = Int(u / 0.6) % 2 == 0
+                crouch(&p); p.head.z += 2; p.headPitch = -0.24
+                let splashPaw = q < 0.35 ? V3(36, left ? 5 : -5, 5 + 12 * sin(q / 0.35 * .pi)) : V3(24, left ? 7 : -7, 5)
+                if left { p.fl = splashPaw } else { p.fr = splashPaw }
+                p.tailUp = 0.72; p.tailSide = sin(t * 7) * 0.45
+                return
+            }
+        }
         switch self {
         case .mouse:
             let u = fmod(t, 5.6)
@@ -95,6 +119,26 @@ enum Plaything: String, CaseIterable, Identifiable {
         let s = a.toy.spot(a.toyTime), h = a.heading, k = CGFloat(a.toyShow)
         func on(_ v: V3) -> CGPoint { CGPoint(x: 120 + CGFloat(v.x * cos(h) - v.y * sin(h)), y: 58 + CGFloat((v.x * sin(h) + v.y * cos(h)) * 0.42 + v.z * 0.9075)) }
         let p = on(s.p), low = on(V3(s.p.x, s.p.y, 0)), far = max(0.4, 1 - CGFloat(s.p.z) / 90)
+        // Tiger water-splashing puddle & animated droplets when playing with fish!
+        if a.animal == .tiger && a.toy == .fish {
+            let u = fmod(a.toyTime, 6.4)
+            c.saveGState()
+            c.setFillColor(NSColor(srgbRed: 0.34, green: 0.76, blue: 0.96, alpha: 0.32 * k).cgColor)
+            c.fillEllipse(in: CGRect(x: low.x - 36, y: low.y - 12, width: 72, height: 24))
+            let rip = CGFloat(frac(a.toyTime * 1.6))
+            c.setStrokeColor(NSColor(srgbRed: 0.22, green: 0.66, blue: 0.92, alpha: (1 - rip) * 0.75 * k).cgColor)
+            c.setLineWidth(1.5)
+            let rw = 24 + 44 * rip, rh = 8 + 14 * rip
+            c.strokeEllipse(in: CGRect(x: low.x - rw / 2, y: low.y - rh / 2, width: rw, height: rh))
+            if u < 2.4 {
+                let q = CGFloat(frac(u / 0.6)), arc = 4 * q * (1 - q)
+                for (dx, dy, r0) in [(-18, 18, 2.8), (-6, 26, 2.3), (12, 22, 2.6), (22, 14, 2.1)] as [(CGFloat, CGFloat, CGFloat)] {
+                    c.setFillColor(NSColor(srgbRed: 0.34, green: 0.78, blue: 0.98, alpha: 0.9 * k * (1 - q * 0.6)).cgColor)
+                    c.fillEllipse(in: CGRect(x: low.x + dx * (0.4 + 0.8 * q) - r0, y: low.y + dy * arc - r0, width: r0 * 2, height: r0 * 2.2))
+                }
+            }
+            c.restoreGState()
+        }
         c.saveGState(); c.setFillColor(NSColor(white: 0, alpha: 0.15 * k * far).cgColor); let w: CGFloat = a.toy == .fish ? 26 : 19; c.fillEllipse(in: CGRect(x: low.x - w / 2 * far + 2, y: low.y - 4, width: w * far, height: 6.5 * far)); c.restoreGState()
         if a.toy == .feather {                                  // the string goes up and fades
             let top = CGPoint(x: 120 + (p.x - 120) * 0.45, y: CGFloat(canvasH) - 4)

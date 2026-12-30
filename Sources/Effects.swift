@@ -21,10 +21,33 @@ enum Effects {
             guard k > 0, k < 1 else { break }
             let p = CGPoint(x: CGFloat(f.paw.x), y: CGFloat(f.paw.y)), dir = CGFloat(a.heading)
             let base = atan2(sin(dir) * 0.42, cos(dir))
-            for i in -2...2 {
-                let g = base + CGFloat(i) * 0.5, r0 = 9 + 7 * k, r1 = r0 + 7 * (1 - k * 0.6)
-                let u = CGPoint(x: cos(g), y: sin(g) * 0.75)
-                line(c, [CGPoint(x: p.x + u.x * r0, y: p.y + u.y * r0), CGPoint(x: p.x + u.x * r1, y: p.y + u.y * r1)], NSColor(white: 0.1, alpha: 1 - k), 1.7, halo: white.withAlphaComponent(0.8 * (1 - k)))
+            if s.animal == .tiger {
+                // 3 crisp curved tiger claw-slash marks!
+                let col = NSColor(white: 0.08, alpha: 1 - k), h = white.withAlphaComponent(0.9 * (1 - k))
+                let ux = cos(base), uy = sin(base) * 0.75, px = -uy, py = ux
+                let len = 18 * min(1, k * 2.2)
+                for i in -1...1 {
+                    let off = CGFloat(i) * 5.2, st = CGPoint(x: p.x + px * off - ux * 6, y: p.y + py * off - uy * 6)
+                    let mid = CGPoint(x: st.x + ux * len * 0.55 + px * 2.2, y: st.y + uy * len * 0.55 + py * 2.2)
+                    let end = CGPoint(x: st.x + ux * len, y: st.y + uy * len)
+                    line(c, [st, mid, end], col, 2.3, halo: h)
+                }
+            } else if s.animal == .lion {
+                // Savanna King ground-slam golden shockwave rings!
+                for i in 0..<2 {
+                    let rk = max(0, min(1, k * 1.3 - CGFloat(i) * 0.22))
+                    guard rk > 0 else { continue }
+                    let rx = 10 + 22 * rk, ry = rx * 0.42
+                    let r = CGRect(x: p.x - rx, y: p.y - ry, width: rx * 2, height: ry * 2)
+                    c.setStrokeColor(white.withAlphaComponent((1 - rk) * 0.85).cgColor); c.setLineWidth(4.2); c.strokeEllipse(in: r)
+                    c.setStrokeColor(accent.withAlphaComponent((1 - rk) * 0.92).cgColor); c.setLineWidth(2.0); c.strokeEllipse(in: r)
+                }
+            } else {
+                for i in -2...2 {
+                    let g = base + CGFloat(i) * 0.5, r0 = 9 + 7 * k, r1 = r0 + 7 * (1 - k * 0.6)
+                    let u = CGPoint(x: cos(g), y: sin(g) * 0.75)
+                    line(c, [CGPoint(x: p.x + u.x * r0, y: p.y + u.y * r0), CGPoint(x: p.x + u.x * r1, y: p.y + u.y * r1)], NSColor(white: 0.1, alpha: 1 - k), 1.7, halo: white.withAlphaComponent(0.8 * (1 - k)))
+                }
             }
         case .sleep where t > 1.2:
             for i in 0..<3 {
@@ -36,8 +59,24 @@ enum Effects {
             let pop = min(1, t / 0.13), out = max(0, (t - 0.88) / 0.22), k = (pop < 1 ? pop * 1.12 : 1) * (1 - out * 0.35)
             let size = (0.62 + 0.5 * CGFloat(a.loudness)) * k, alpha = 1 - out
             guard size > 0.05 else { break }
-            c.saveGState(); c.setAlpha(alpha)
             let left: CGFloat = cos(CGFloat(a.heading)) > 0.2 ? 1 : -1
+            if s.animal == .tiger || s.animal == .lion {
+                // Expanding roar sound-wave arcs radiating from the mouth!
+                c.saveGState()
+                let baseAng: CGFloat = left > 0 ? 0 : .pi
+                let origin = CGPoint(x: head.x + left * 14, y: head.y - 4)
+                for i in 0..<3 {
+                    let rk = ((t * 1.6 + CGFloat(i) * 0.28).truncatingRemainder(dividingBy: 1))
+                    let rad = (s.animal == .lion ? 22.0 : 18.0) + rk * 26.0
+                    let al = (1 - rk) * alpha * 0.85
+                    c.setStrokeColor(white.withAlphaComponent(al * 0.8).cgColor); c.setLineWidth(4.4)
+                    c.addArc(center: origin, radius: rad, startAngle: baseAng - 0.58, endAngle: baseAng + 0.58, clockwise: false); c.strokePath()
+                    c.setStrokeColor(accent.withAlphaComponent(al).cgColor); c.setLineWidth(2.3)
+                    c.addArc(center: origin, radius: rad, startAngle: baseAng - 0.58, endAngle: baseAng + 0.58, clockwise: false); c.strokePath()
+                }
+                c.restoreGState()
+            }
+            c.saveGState(); c.setAlpha(alpha)
             let font = bubbleFont(23, s.says), w = max(60, (s.says as NSString).size(withAttributes: [.font: font]).width + 28)
             let half = w / 2 * size
             let cx = min(max(head.x + left * 26, half + 4), CGFloat(canvasW) - half - 4), cy = min(top + 24, CGFloat(canvasH) - 21)
@@ -55,12 +94,22 @@ enum Effects {
                 let side: CGFloat = i % 2 == 0 ? 1 : -1
                 heart(c, CGPoint(x: head.x + side * (17 + CGFloat(i) * 4) + sin(k * 8) * 2, y: top - 8 + 34 * k), 5.5 + CGFloat(i % 3) * 1.6, accent.withAlphaComponent(1 - k * k), white.withAlphaComponent(1 - k * k))
             }
-            let v = sin(t * 45) * 1
-            for side in [CGFloat(-1), 1] { for (i, r) in [CGFloat(46), 51].enumerated() {
-                let q = CGMutablePath(), x = 120 + side * (r + v)
-                q.move(to: CGPoint(x: x, y: 82)); q.addQuadCurve(to: CGPoint(x: x, y: 104), control: CGPoint(x: x + side * 5, y: 93))
-                c.addPath(q); c.setStrokeColor(NSColor(white: 0.45, alpha: i == 0 ? 0.75 : 0.35).cgColor); c.setLineWidth(1.6); c.strokePath()
-            } }
+            if s.animal == .tiger {
+                // Cute chuffing greeting puffs near the tiger's cheeks!
+                for side in [CGFloat(-1), 1] {
+                    let pk = (t * 1.5 + (side > 0 ? 0.5 : 0)).truncatingRemainder(dividingBy: 1)
+                    let px = head.x + side * (20 + 16 * pk), py = head.y - 4 + 8 * pk, r = 3.5 + 3.5 * pk
+                    c.setFillColor(white.withAlphaComponent((1 - pk) * 0.78).cgColor)
+                    c.fillEllipse(in: CGRect(x: px - r, y: py - r * 0.8, width: r * 2, height: r * 1.6))
+                }
+            } else {
+                let v = sin(t * 45) * 1
+                for side in [CGFloat(-1), 1] { for (i, r) in [CGFloat(46), 51].enumerated() {
+                    let q = CGMutablePath(), x = 120 + side * (r + v)
+                    q.move(to: CGPoint(x: x, y: 82)); q.addQuadCurve(to: CGPoint(x: x, y: 104), control: CGPoint(x: x + side * 5, y: 93))
+                    c.addPath(q); c.setStrokeColor(NSColor(white: 0.45, alpha: i == 0 ? 0.75 : 0.35).cgColor); c.setLineWidth(1.6); c.strokePath()
+                } }
+            }
         case .fall where t > 0.8:
             let fade = min(1, (t - 0.8) * 5) * min(1, max(0, (2.6 - t) * 4))
             for i in 0..<5 {

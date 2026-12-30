@@ -277,6 +277,7 @@ private struct Ears: Shape {
 }
 struct CatMenu: View {
     @ObservedObject var model: Model
+    @ObservedObject var updater = Updater.shared
     var yarnOut: Bool, throwYarn: () -> Void, customize: () -> Void, quit: () -> Void
     static let edge: CGFloat = 18                                  // room for the shadow
     var body: some View {
@@ -304,12 +305,18 @@ struct CatMenu: View {
                     }.onAppear { sc.scrollTo(model.selected, anchor: .center) }
                 }
                 Group {
+                    UpdateBanner(look: look, updater: updater)
                     Button(action: throwYarn) {
                         HStack(spacing: 10) { Ball(color: look == .yarn ? .hex("F3CB57") : Look.yarn.accent, side: 32); Text(L(yarnOut ? "menu.yarnAway" : "menu.yarnThrow")).font(.system(size: 13.5, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading); Spacer(minLength: 0) }
                             .padding(.horizontal, 12).frame(height: 48).background(RoundedRectangle(cornerRadius: 15).fill(look.accent)).foregroundStyle(look.ink).contentShape(Rectangle())
                     }.buttonStyle(.plain).disabled(!model.enabled).opacity(model.enabled ? 1 : 0.45)
                     PlaySlider(label: L("cursor.size"), part: .size, look: look, style: s, range: 36...150, value: $model.size)
                     Toggle(isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) })) { Text(L("menu.sounds")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: look, style: s))
+                    HStack(spacing: 6) {
+                        Text("v\(Updater.currentVersion)").font(.system(size: 11, weight: .medium)).foregroundStyle(.black.opacity(0.45))
+                        Spacer()
+                        UpdateStatusButton(updater: updater)
+                    }
                     HStack(spacing: 8) {
                         foot(L("menu.customize"), "paintbrush.fill", customize).keyboardShortcut(",", modifiers: .command)
                         foot(L("menu.quit"), "power", quit).keyboardShortcut("q", modifiers: .command)
@@ -322,6 +329,59 @@ struct CatMenu: View {
     }
     private func foot(_ t: String, _ icon: String, _ a: @escaping () -> Void) -> some View {
         Button(action: a) { HStack(spacing: 6) { Image(systemName: icon).font(.system(size: 11)); Text(t).font(.system(size: 12, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.75).multilineTextAlignment(.leading) }.padding(.horizontal, 6).frame(maxWidth: .infinity).frame(height: 36).background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.07))).contentShape(Rectangle()) }.buttonStyle(.plain)
+    }
+}
+
+struct UpdateBanner: View {
+    let look: Look
+    @ObservedObject var updater: Updater
+    var body: some View {
+        switch updater.state {
+        case .available(let rel):
+            Button { updater.install(rel) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 15))
+                    Text(L("update.found", ["version": "v\(rel.version)"])).font(.system(size: 12.5, weight: .bold)).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(L("update.now")).font(.system(size: 11.5, weight: .bold)).padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(.white.opacity(0.24)))
+                }
+                .padding(.horizontal, 12).frame(height: 36)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.hex("1E8E5A")))
+                .foregroundStyle(.white).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        case .downloading(let pct):
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("update.downloading", ["pct": "\(Int((pct * 100).rounded()))"])).font(.system(size: 11.5, weight: .semibold))
+                ProgressView(value: pct).tint(look.accent)
+            }.padding(.horizontal, 10).padding(.vertical, 6).background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.06)))
+        case .installing:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(L("update.installing")).font(.system(size: 12, weight: .semibold))
+            }.padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading).background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.06)))
+        default:
+            EmptyView()
+        }
+    }
+}
+
+struct UpdateStatusButton: View {
+    @ObservedObject var updater: Updater
+    var body: some View {
+        switch updater.state {
+        case .checking:
+            Text(L("update.checking")).font(.system(size: 11)).foregroundStyle(.black.opacity(0.55))
+        case .upToDate:
+            Button(L("update.latest")) { updater.check(manual: true) }.buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.hex("1E8E5A"))
+        case .failed:
+            Button(L("update.failed")) { updater.check(manual: true) }.buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.red)
+        case .available(let rel):
+            Button(L("update.found", ["version": "v\(rel.version)"])) { updater.install(rel) }.buttonStyle(.plain).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.hex("1E8E5A"))
+        case .downloading, .installing:
+            EmptyView()
+        case .idle:
+            Button(L("update.check")) { updater.check(manual: true) }.buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.black.opacity(0.6))
+        }
     }
 }
 extension NSColor { var luma: CGFloat { let c = usingColorSpace(.sRGB) ?? self; return 0.3 * c.redComponent + 0.59 * c.greenComponent + 0.11 * c.blueComponent } }

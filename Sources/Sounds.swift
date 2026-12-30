@@ -3,13 +3,14 @@ import AVFoundation
 /// Short sounds for what the cat does. The files are made by promo/sound.py.
 final class Sounds {
     static let shared = Sounds()
-    static let names = ["tap", "tap2", "roll", "purr", "fall"] + Animal.allCases.map { "voice-\($0.rawValue)" }
+    static let names = ["tap", "tap2", "paw-heavy", "roll", "purr", "chuff", "lion-purr", "fall"] + Animal.allCases.map { "voice-\($0.rawValue)" }
 
     static func name(_ a: Act, _ animal: Animal) -> String? {
         switch a {
-        case .leftPaw, .bothPaws: return "tap"
-        case .rightPaw: return "tap2"
-        case .roll, .purr, .fall: return a.rawValue
+        case .leftPaw, .bothPaws: return (animal == .tiger || animal == .lion) ? "paw-heavy" : "tap"
+        case .rightPaw: return (animal == .tiger || animal == .lion) ? "paw-heavy" : "tap2"
+        case .roll, .fall: return a.rawValue
+        case .purr: return animal == .tiger ? "chuff" : (animal == .lion ? "lion-purr" : "purr")
         case .meow: return "voice-\(animal.rawValue)"
         default: return nil
         }

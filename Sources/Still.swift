@@ -5,7 +5,7 @@ enum Still {
     static func image(_ s: Style, act: Act = .idle, t: Float = 0, heading: Float = -2.3, scale: CGFloat = 2, crop: CGRect = CGRect(x: 0, y: 0, width: 240, height: 220), shadow: Float = 1, bones: Bool = false, tweak: ((inout Pose) -> Void)? = nil) -> CGImage? {
         let w = Int(crop.width * scale), h = Int(crop.height * scale)
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        let a = Animator(); a.heading = heading
+        let a = Animator(); a.animal = s.animal; a.heading = heading
         if act == .walk { a.gait = 1.6 } else if act == .run { a.gait = 2.6 }
         a.play(act); a.seek(t)
         c.scaleBy(x: scale, y: scale); c.translateBy(x: -crop.minX, y: -crop.minY)
@@ -22,11 +22,12 @@ enum Still {
     }
 
     private static func extraPad(_ s: Style, _ h: Float, _ e: Float, _ o: Float) -> CGFloat {
-        guard s.animal == .cat else { return 0 }
+        guard s.animal == .cat || s.animal == .tiger || s.animal == .lion else { return 0 }
+        let mane: Float = s.animal == .lion ? 16 : (s.animal == .tiger ? 4 : 0)
         let dh = max(Float(0), s.head - 1) * h
         let de = max(Float(0), s.ears - 1) * e
         let dw = max(Float(0), s.outlineWidth - 1) * o
-        return CGFloat(dh + de + dw)
+        return CGFloat(mane + dh + de + dw)
     }
 
     /// Just the head, for icons.

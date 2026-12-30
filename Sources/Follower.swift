@@ -17,6 +17,7 @@ final class Follower {
     var size: CGFloat = 1                 // points per rig unit
     var allowSleep = true
     var toy = Plaything.none              // what it plays with when nothing happens
+    var animal = Animal.cat { didSet { anim.animal = animal } }
     private(set) var shrink: CGFloat = 1
     private(set) var idle: Double = 0
     private(set) var gap: CGFloat = 0
@@ -125,7 +126,7 @@ final class Follower {
         }
         else if m.busy { anim.play(.loading) }
         else if act == .sleep, idle < 0.1 { anim.play(.wake) }
-        else if idle > (toy == .none ? 40 : 80), allowSleep { anim.play(.sleep) }
+        else if idle > (animal == .lion ? (toy == .none ? 25 : 60) : (toy == .none ? 40 : 80)), allowSleep { anim.play(.sleep) }
         else if toy != .none, calm > playFrom {
             anim.toys = toy
             if calm < playFrom + playFor { anim.play(.play) } else { playFrom = calm + .random(in: 8...14); playFor = .random(in: 14...20); anim.play(.sit) }
