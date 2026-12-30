@@ -47,7 +47,9 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     }
     func world(_ p: V3) -> V3 {
         var q = p; q.z -= pivot; q = rot(q); q.z += pivot
-        q.x *= 1 - pose.squash * 0.5; q.y *= 1 - pose.squash * 0.5; q.z = q.z * (1 + pose.squash) + pose.lift
+        let ms = pose.melt * 0.44
+        q.x *= (1 - pose.squash * 0.5) * (1 + ms * 0.65); q.y *= (1 - pose.squash * 0.5) * (1 + ms * 0.65)
+        q.z = q.z * (1 + pose.squash) * (1 - ms) + pose.lift
         return V3(q.x * ch - q.y * sh, q.x * sh + q.y * ch, q.z)
     }
     func viewDir(_ d: V3) -> V3 {
@@ -65,14 +67,15 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
 
     // Torso
     let isCat = s.animal == .cat, isTiger = s.animal == .tiger, isLion = s.animal == .lion, isBigCat = isTiger || isLion
+    let isMaltese = s.animal == .maltese, isGolden = s.animal == .golden, isLinePuppy = isMaltese || isGolden
     let rollMag = max(abs(pose.rollX), abs(pose.rollY))
     let compactW: Float = (isCat || isTiger) ? clamp01(1 - pose.tuck * 2) * (1 - smooth((rollMag - 0.05) / 0.2)) : 0
     let sitW: Float = compactW * smooth((24 - pose.hip.z) / 6) * smooth((pose.chest.z - 29) / 8)
     let hipPos = pose.hip
     let axis = simd_normalize(pose.chest - hipPos)
     let dorsal = simd_normalize(V3(-axis.z, 0, axis.x) + V3(0, 0, 0.001))
-    let hr = pose.hipR * s.chub * (isCat ? mix(1.07, 1.18, sitW) : (isBigCat ? mix(1.05, 1.12, sitW) : 1))
-    let cr = pose.chestR * s.chub * (isCat ? mix(1.06, 0.96, sitW) : (isBigCat ? mix(1.07, 0.98, sitW) : 1))
+    let hr = pose.hipR * s.chub * (isCat ? mix(1.07, 1.18, sitW) : (isBigCat ? mix(1.05, 1.12, sitW) : (isLinePuppy ? 1.04 : 1)))
+    let cr = pose.chestR * s.chub * (isCat ? mix(1.06, 0.96, sitW) : (isBigCat ? mix(1.07, 0.98, sitW) : (isLinePuppy ? 1.04 : 1)))
     add(hipPos, hr, pose.chest, cr, .body, k: 0, up: dorsal)
     if sitW > 0.02 {
         // Wide smooth A-frame bell base when sitting; side=2 marks silhouette/shading helper so longitudinal markings stay on pr[0].
@@ -88,15 +91,24 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     let cyaw = cos(pose.headYaw), syaw = sin(pose.headYaw), cp = cos(pose.headPitch), sp = sin(pose.headPitch), cr2 = cos(pose.headRoll), sr = sin(pose.headRoll)
     let F = V3(cyaw * cp, syaw * cp, sp), L0 = V3(-syaw, cyaw, 0), U0 = simd_cross(F, L0)
     let L = L0 * cr2 + U0 * sr, U = U0 * cr2 - L0 * sr
-    let hs = max(0.4, s.head) * (isTiger ? 1.18 : (isCat || isLion ? 1.16 : 1.1))
+    let hs = max(0.4, s.head) * (isTiger || isMaltese ? 1.18 : (isCat || isLion || isGolden ? 1.16 : 1.1))
     let headPos = pose.head + V3(0, 0, (isCat ? -4.5 : (isTiger ? -2.2 : 0)) * sitW)
     func H(_ f: Float, _ l: Float, _ u: Float) -> V3 { headPos + (F * f + L * l + U * u) * hs }
     let neckEnd = simd_mix(pose.chest, headPos, V3(repeating: 0.56))
-    let R = (isBigCat ? 20.0 : (isCat ? 19.8 : 19)) * hs
+    let R = (isBigCat || isLinePuppy ? 20.0 : (isCat ? 19.8 : 19)) * hs
     if isCat {
         add(pose.chest, cr * mix(0.94, 0.90, sitW), neckEnd, mix(13.4, 11.8, sitW) * hs, .neck, k: mix(10.5, 9.0, sitW), up: dorsal)
         add(H(-0.4, 0, 1.0), 18.2 * hs, H(1.5, 0, -1.6), 17.4 * hs, .head, k: 10.0, up: U)
         add(H(0.8, -3.4, -2.6), 15.0 * hs, H(0.8, 3.4, -2.6), 15.0 * hs, .head, k: 10.5, up: U)
+    } else if isLinePuppy {
+        add(pose.chest, cr * 0.94, neckEnd, 14.0 * hs, .neck, k: 10.5, up: dorsal)
+        if isMaltese {
+            add(H(-0.4, 0, 1.0), 17.8 * hs, H(1.0, 0, -1.6), 17.4 * hs, .head, k: 10.0, up: U)
+            add(H(0.4, -6.2, -1.8), 14.2 * hs, H(0.4, 6.2, -1.8), 14.2 * hs, .head, k: 10.5, up: U)
+        } else {
+            add(H(-0.5, 0, 1.5), 17.4 * hs, H(1.0, 0, -1.5), 16.8 * hs, .head, k: 9.5, up: U)
+            add(H(1.0, -5.2, -3.2), 13.8 * hs, H(1.0, 5.2, -3.2), 13.8 * hs, .head, k: 10.0, up: U)
+        }
     } else if isBigCat {
         add(pose.chest, cr * 0.95, neckEnd, 13.6 * hs, .neck, k: 10.0, up: dorsal)
         add(H(-0.6, 0, 1.0), 18.4 * hs, H(1.4, 0, -1.6), 17.6 * hs, .head, k: 10.0, up: U)
@@ -146,6 +158,18 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(H(-2, side * 13, 12), 6, tip, 7.5 * e, .ear, k: 3, up: F, t1: 0.5, side: side)
             add(tip, 7.5 * e, H(-2 - 12 * back, side * 21, 6 - 15 * e), 6 * e, .ear, k: 2, up: F, t0: 0.5, side: side)
             earTips.append(H(-2, side * 13, 18))
+        case .maltese:
+            let bounce = max(0, back)
+            let eRoot = H(-0.5, side * 14.5, 10.2)
+            let eTip  = H(0.5, side * (21.5 + 4.5 * bounce), 4.0 + (7.5 * bounce) - (e - 1) * 5)
+            add(eRoot, 5.4 * hs, eTip, 5.8 * hs, .ear, k: 4.5, up: F, side: side)
+            earTips.append(eRoot + U * 8.0 * hs)
+        case .golden:
+            let bounce = max(0, back)
+            let eRoot = H(-0.8, side * 11.2, 7.2)
+            let eTip  = H(0.8, side * (17.2 + 6.5 * bounce), -9.2 * e + 9.0 * bounce)
+            add(eRoot, 5.8 * hs, eTip, 6.4 * hs, .ear, k: 5.5, up: F, side: side)
+            earTips.append(eRoot + U * 8.0 * hs)
         case .tiger, .lion:
             let fwd: Float = isLion ? 0.6 : -1.5
             let earBase = H(fwd - 3 * back, side * 12.2, 11.8)
@@ -193,6 +217,10 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: mix(6.5, 7.6, sitW), t1: 0.5)
             add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 4.0, t0: 0.5)
             add(paw, r2, foot, r2 - 0.15, .paw, k: 2.0)
+        } else if isLinePuppy {
+            add(root, front ? 6.8 : 7.6, knee, 6.0, front ? .foreleg : .hindleg, k: 5.5, t1: 0.5)
+            add(knee, 6.0, paw, 5.6, front ? .forelow : .hindlow, k: 3.5, t0: 0.5)
+            add(paw, 5.6, foot, 5.4, .paw, k: 2.0)
         } else {
             add(root, front ? 8 : 9.4, knee, 6.7, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
             add(knee, 6.7, paw, 6, front ? .forelow : .hindlow, k: 4, t0: 0.5)
@@ -222,6 +250,17 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     if short {
         let n = pose.hip + V3(-hr * 0.95, 0, 4)
         add(n, 7 * s.tail, n + V3(-1, 0, 1), 7 * s.tail, s.animal == .bunny ? .white : .tail, k: 1)
+    } else if isLinePuppy {
+        let n = 6, seg = (isGolden ? 24.0 : 17.5) * s.tail * (1 - pose.tuck * 0.45) / Float(n)
+        for i in 0..<n {
+            let dir = V3(-cos(el) * cos(sd), cos(el) * sin(sd), sin(el))
+            var q = tp + dir * seg
+            if !rolling { q.z = max(q.z, 4.5) }
+            let t0 = Float(i) / Float(n), t1 = Float(i + 1) / Float(n)
+            add(tp, 5.0 - 1.4 * t0, q, 5.0 - 1.4 * t1, .tail, k: i == 0 ? 7.0 : 2.2, up: V3(-1, 0, 0), t0: t0, t1: t1)
+            tp = q; tailBones.append(flat(q))
+            el += pose.tailCurl * 0.42; sd += (pose.tailSideCurl + pose.tailWave * sin(time * 9.0)) * 0.42
+        }
     } else {
         let n = 18, seg = (isTiger ? 66 : (isCat ? 64 : (isLion ? 56 : 60))) * s.tail * (1 - pose.tuck * 0.55) / Float(n)
         for i in 0..<n {
@@ -263,7 +302,7 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(prev, 2.6, q, 2.6, .acc, k: 0); prev = q
         }
         let c = n + fw * (r + 2.5) - f * 1
-        if s.accessory == .collar { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0) }
+        if s.accessory == .collar { if !isLinePuppy { add(c - f * 2.5, 4, c - f * 3, 4, .white, k: 0) } }
         else {
             for y in [Float(1), -1] { add(c + V3(0, y * 1, 0), 1.6, c + V3(0, y * 8.5, 0) + f * 0.5, 5, .acc, k: 0) }
             add(c + fw * 2, 2.6, c + fw * 2, 2.5, .white, k: 0)
@@ -300,9 +339,10 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     out.u.outline = NSColorCache.rgba(s.outline); out.u.inner = NSColorCache.rgba(s.inner); out.u.acc = NSColorCache.rgba(s.accessoryColor)
     let l3 = V3(furC.x, furC.y, furC.z)
     out.u.line = SIMD4(lum < 0.25 ? l3 + (V3(repeating: 1) - l3) * 0.22 : l3 * 0.74, 1)
-    out.u.p1 = SIMD4(Float(s.pattern.rawValue), (isCat || isBigCat ? 4.2 : 3.4) * max(0, s.outlineWidth), eyes.rawValue, pose.eyeOpen)
+    let blushA: Float = isLinePuppy ? ((eyes == .happy || eyes == .dizzy || pose.mouth > 0.15 || pose.melt > 0.2) ? 1.0 : 0.0) : 0.0
+    out.u.p1 = SIMD4(Float(s.pattern.rawValue), (isCat || isBigCat ? 4.2 : (isLinePuppy ? 2.6 : 3.4)) * max(0, s.outlineWidth), eyes.rawValue, pose.eyeOpen)
     out.u.p2 = SIMD4(pose.mouth, spinner, s.nose ? 1 : 0, max(0.3, s.eyeSize))
-    out.u.p3 = SIMD4(0.17 * shadow, clamp01(s.pupilSize), Float(Animal.allCases.firstIndex(of: s.animal)!), 0)
+    out.u.p3 = SIMD4(0.17 * shadow, clamp01(s.pupilSize), Float(Animal.allCases.firstIndex(of: s.animal)!), blushA)
     out.u.view.z = Float(out.prims.count); out.u.view.w = time
     out.head = V2(hc.x, hc.y)
     let e1 = flat(earTips.first ?? H(-4, 13, 38)), e2 = flat(earTips.last ?? H(-4, -13, 38))

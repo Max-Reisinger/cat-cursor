@@ -243,22 +243,22 @@ struct StyleEditor: View {
                     HStack(alignment: .bottom) { field(L("edit.emoji"), Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } }), "🐸").frame(width: 90); Button(L("edit.emojiList")) { NSApp.orderFrontCharacterPalette(nil) }.buttonStyle(Pill(look: model.look)) }
                     Button(L("edit.ownPicture")) { model.choosePicture() }.buttonStyle(Pill(look: model.look, fill: .black.opacity(0.08)))
                 } else {
-                    tiles(L("edit.character"), Animal.selectable, s.animal, \.label, { $0.animal = $1; if $1 == .tiger { $0.pattern = .tabby } else if $1 == .lion { $0.pattern = .solid } }) {
+                    tiles(L("edit.character"), Animal.selectable, s.animal, \.label, { $0.animal = $1; if $1 == .tiger { $0.pattern = .tabby } else if $1 == .lion || $1 == .maltese || $1 == .golden { $0.pattern = .solid } }) {
                         $0.animal = $1; $0.word = $1.word
                         if $1 == .tiger { $0.pattern = .tabby; $0.nose = true }
-                        else if $1 == .lion { $0.pattern = .solid; $0.nose = true }
+                        else if $1 == .lion || $1 == .maltese || $1 == .golden { $0.pattern = .solid; $0.nose = true }
                     }
-                    if s.animal != .tiger && s.animal != .lion {
+                    if ![Animal.tiger, .lion, .maltese, .golden].contains(s.animal) {
                         tiles(L("edit.pattern"), Pattern.allCases, s.pattern, \.label, { $0.pattern = $1 }) { $0.pattern = $1 }
                     }
                     color(L("edit.mainColour"), \.fur)
-                    if s.pattern != .solid || s.animal == .bear || s.animal == .tiger || s.animal == .lion { color(L("edit.secondColour"), \.fur2) }
+                    if s.pattern != .solid || [Animal.bear, .tiger, .lion, .maltese, .golden].contains(s.animal) { color(L("edit.secondColour"), \.fur2) }
                     color(L("edit.insideEars"), \.inner)
                 }
             case 1:
                 slider(L("edit.eyeSize"), .eyeSize, \.eyeSize, 0.6...1.4); slider(L("edit.pupilSize"), .pupilSize, \.pupilSize, 0.3...0.95)
                 color(L("edit.eyes"), \.eye); color(L("edit.pupils"), \.pupil)
-                if s.animal == .cat || s.animal == .bunny || s.animal == .bear || s.animal == .tiger || s.animal == .lion { Toggle(isOn: bind(\.nose)) { Text(L("edit.nose")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: model.look, style: s)) }
+                if [Animal.cat, .bunny, .bear, .tiger, .lion, .maltese, .golden].contains(s.animal) { Toggle(isOn: bind(\.nose)) { Text(L("edit.nose")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: model.look, style: s)) }
             case 2:
                 slider(L("edit.body"), .body, \.chub, 0.8...1.35); slider(L("edit.head"), .head, \.head, 0.8...1.25); slider(L("edit.ears"), .ears, \.ears, 0.5...1.5); slider(L("edit.tail"), .tail, \.tail, 0.4...1.3)
                 if s.animal != .bunny && s.animal != .bear { slider(L("edit.fluff"), .fluff, \.fluff, 0.8...3) }

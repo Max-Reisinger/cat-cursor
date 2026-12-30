@@ -123,8 +123,14 @@ enum SelfTest {
         // Updater version comparison & URL trust checks
         check("updater version compare", Updater.isNewer("v1.6", than: "1.5") && Updater.isNewer("1.6.1", than: "1.6") && Updater.isNewer("v2.0", than: "1.9.9") && !Updater.isNewer("v1.6", than: "1.6") && !Updater.isNewer("v1.5.9", than: "1.6"))
         check("updater trusted URLs", Updater.isTrustedURL(Updater.fallbackDownload) && !Updater.isTrustedURL(URL(string: "http://github.com/a/b.zip")!) && !Updater.isTrustedURL(URL(string: "https://evil.example.com/a.zip")!))
-        // Felines & Heroes
-        check("feline built-ins and heroes", Style.builtins.allSatisfy { [.cat, .tiger, .lion].contains($0.animal) } && Style.builtins.filter { $0.power != .none }.count == 2)
+        // Felines, Line Puppies & Heroes
+        check("built-ins and heroes", Style.builtins.allSatisfy { [.cat, .tiger, .lion, .maltese, .golden].contains($0.animal) } && Style.builtins.filter { $0.power != .none }.count == 2)
+        // Line Puppy melt & wiggle habits
+        for (sp, name) in [(Animal.maltese, "maltese"), (Animal.golden, "golden")] {
+            let pf = fresh(); pf.animal = sp
+            let pm = run(1.8, pf) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
+            check("\(name) melts on hard shake", pm.contains(.fall))
+        }
         // Tiger & Lion habit behaviors
         for (sp, name) in [(Animal.tiger, "tiger"), (Animal.lion, "lion")] {
             let bf = fresh(); bf.animal = sp

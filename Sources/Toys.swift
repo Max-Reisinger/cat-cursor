@@ -145,7 +145,17 @@ enum Plaything: String, CaseIterable, Identifiable {
             for i in 0..<14 { let f = CGFloat(i) / 14, g = CGFloat(i + 1) / 14; c.setStrokeColor(NSColor(hex: "8A6A5A").withAlphaComponent((1 - f) * 0.9 * k).cgColor); c.setLineWidth(1.3)
                 func at(_ q: CGFloat) -> CGPoint { CGPoint(x: p.x + (top.x - p.x) * q * q, y: p.y + (top.y - p.y) * q) }; c.move(to: at(f)); c.addLine(to: at(g)); c.strokePath() }
         }
-        c.saveGState(); c.translateBy(x: p.x, y: p.y); c.scaleBy(x: k * (s.back ? -1 : 1), y: k); c.rotate(by: CGFloat(s.turn) * (cos(h) <= 0 ? -1 : 1)); a.toy.paint(c, CGFloat(a.toyTime)); c.restoreGState()
+        c.saveGState(); c.translateBy(x: p.x, y: p.y); c.scaleBy(x: k * (s.back ? -1 : 1), y: k); c.rotate(by: CGFloat(s.turn) * (cos(h) <= 0 ? -1 : 1))
+        if (a.animal == .maltese || a.animal == .golden) && (a.toy == .yarn || a.toy == .fish) {
+            // Iconic comic hand-drawn puppy bone!
+            let pts: [CGRect] = [CGRect(x: -8.5, y: -2.8, width: 17, height: 5.6), CGRect(x: -11.5, y: -5.6, width: 6.2, height: 6.2), CGRect(x: -11.5, y: -0.6, width: 6.2, height: 6.2), CGRect(x: 5.3, y: -5.6, width: 6.2, height: 6.2), CGRect(x: 5.3, y: -0.6, width: 6.2, height: 6.2)]
+            c.setStrokeColor(NSColor(hex: "FAFAF7").cgColor); c.setLineWidth(3.6); for r in pts { c.strokeEllipse(in: r) }
+            c.setStrokeColor(NSColor(hex: "1B1919").cgColor); c.setLineWidth(2.4); for r in pts { c.strokeEllipse(in: r) }
+            c.setFillColor(NSColor(hex: "FFFDF7").cgColor); for r in pts { c.fillEllipse(in: r) }
+        } else {
+            a.toy.paint(c, CGFloat(a.toyTime))
+        }
+        c.restoreGState()
     }
     /// One toy around (0, 0), about 26 units wide.
     func paint(_ c: CGContext, _ t: CGFloat) {

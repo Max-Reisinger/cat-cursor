@@ -4,6 +4,7 @@ import AppKit
 enum Effects {
     static func active(_ a: Animator) -> Bool {
         if a.toyShow > 0.02 { return true }
+        if a.act == .sit && (a.animal == .maltese || a.animal == .golden) { return true }
         switch a.act {
         case .leftPaw, .rightPaw, .bothPaws, .sleep, .meow, .purr, .fall: return true
         default: return false
@@ -16,12 +17,27 @@ enum Effects {
         c.setLineCap(.round); c.setLineJoin(.round)
         if a.toyShow > 0.02 { Plaything.draw(c, a) }
         switch a.act {
+        case .sit where s.animal == .maltese || s.animal == .golden:
+            // Cute comic tail-wag motion lines ("//") matching the Line Puppy reference!
+            let side: CGFloat = cos(CGFloat(a.heading)) <= 0 ? 1 : -1
+            let wag = sin(CGFloat(a.time) * 6.5) * 2.5
+            let tx: CGFloat = 120 + side * 40, ty: CGFloat = 58 + 20 + wag
+            let ink = NSColor(hex: s.fur2).withAlphaComponent(0.9)
+            for i in 0..<2 {
+                let ox = tx + side * CGFloat(i) * 6.5, oy = ty - CGFloat(i) * 2.0
+                line(c, [CGPoint(x: ox, y: oy), CGPoint(x: ox + side * 4.5, y: oy + 6.0)], ink, 1.8, halo: white.withAlphaComponent(0.85))
+            }
         case .leftPaw, .rightPaw, .bothPaws:
             let k = (t - 0.09) / 0.3
             guard k > 0, k < 1 else { break }
             let p = CGPoint(x: CGFloat(f.paw.x), y: CGFloat(f.paw.y)), dir = CGFloat(a.heading)
             let base = atan2(sin(dir) * 0.42, cos(dir))
-            if s.animal == .tiger {
+            if s.animal == .maltese || s.animal == .golden {
+                // Cute hand-drawn pink hearts popping from the poking Line Puppy paw!
+                let col = accent.withAlphaComponent(1 - k), h = white.withAlphaComponent(0.95 * (1 - k))
+                heart(c, CGPoint(x: p.x + cos(base) * (10 + 10 * k), y: p.y + 8 + 14 * k), 5.0 + 1.5 * (1 - k), col, h)
+                heart(c, CGPoint(x: p.x - cos(base) * 5 + 8 * k, y: p.y + 14 + 18 * k), 3.6, col.withAlphaComponent(0.85 * (1 - k)), h)
+            } else if s.animal == .tiger {
                 // 3 crisp curved tiger claw-slash marks!
                 let col = NSColor(white: 0.08, alpha: 1 - k), h = white.withAlphaComponent(0.9 * (1 - k))
                 let ux = cos(base), uy = sin(base) * 0.75, px = -uy, py = ux

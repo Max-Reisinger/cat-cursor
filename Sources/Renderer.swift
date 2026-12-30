@@ -72,8 +72,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float2 p = float2(at.x, u.view.y - at.y) / s;
     int n = int(u.view.z);
     float D = 1e3, best = -1e4, nearest = 1e3, S = 1e3, dh = 1e3, headZ = -1e4, dl = 1e3, legZ = -1e4;
-    float dEar = 1e3, dEar2 = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
+    float dEar = 1e3, dEar2 = 1e3, earZ1 = -1e4, earZ2 = -1e4, dCollar = 1e3, contact = 1e3; int win = 0, near = 0; float wt = 0, nt = 0; float3 nrm = float3(0, 0, 1);
     float3 nSum = float3(0); float wSum = 0;
+    int sp0 = int(u.p3.z + 0.5);
+    bool isLP = sp0 == 8 || sp0 == 9;
     for (int i = 0; i < n; i++) {
         constant Prim &q = pr[i];
         int part = int(q.info.x);
@@ -88,6 +90,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             t = clamp(dot(p - q.a.xy, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
             r = mix(q.a.w, q.b.w, t);
         }
+        if (isLP && part == 10) {
+            dCollar = min(dCollar, d);
+            continue;
+        }
         D = smin(D, d, q.up.w);
         float z = mix(q.a.z, q.b.z, t);
         if (d < nearest && (!isBell || nearest > 0)) { nearest = d; near = i; nt = t; }
@@ -95,11 +101,11 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             float2 off = p - mix(q.a.xy, q.b.xy, t);
             float h = sqrt(max(r * r - dot(off, off), 0.0));
             if (d < 0) {
-                float zBias = isBell ? -22.0 : (part == 13 ? -2.0 : 0.0);
+                float zBias = isBell ? -22.0 : (part == 13 ? -2.0 : (isLP && part == 8 ? 2.5 : (isLP && part == 7 ? 1.0 : 0.0)));
                 float zz = z + h + zBias;
                 if (zz > best) { best = zz; win = i; wt = t; nrm = float3(off, h) / max(r, 1e-3); }
             }
-            if (part != 13) {
+            if (part != 13 && !isLP) {
                 float3 ni = normalize(float3(off, h + 0.001));
                 float wn = exp(-max(d, -r * 0.5) * 0.22 + clamp(z * 0.03, -2.0, 2.0));
                 nSum += ni * wn; wSum += wn;
@@ -111,7 +117,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
         }
         if (part == 2) { dh = smin(dh, d, 10.5); if (d < 4) headZ = max(headZ, z); }
         if ((part == 4 || part == 6) && t < 0.72 && d > 0 && d < dl) { dl = d; legZ = z; }
-        if (part == 8) { if (q.info.w > 0) dEar = min(dEar, d); else dEar2 = min(dEar2, d); }
+        if (part == 8) {
+            if (q.info.w > 0) { dEar = min(dEar, d); if (d < 5) earZ1 = max(earZ1, z + 2.5); }
+            else { dEar2 = min(dEar2, d); if (d < 5) earZ2 = max(earZ2, z + 2.5); }
+        }
         // The shadow lies on the ground, so it is as squashed as the ground is.
         float2 gy = float2(1, 2.1);
         float srA = q.a.w * ((part == 8 && u.p3.z == 0) ? 0.92 : 0.85);
@@ -138,6 +147,90 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
+
+    // ===== LINE PUPPY (小白 & 小金毛) DEDICATED COMIC ILLUSTRATION SHADER =====
+    if (isLP) {
+        if (sp == 8) {
+            float2 rel = p - u.headC.xy;
+            float ang = atan2(rel.y, rel.x);
+            D += 0.56 * sin(ang * 13.0 + 0.6) + 0.26 * sin(p.x * 0.48 + p.y * 0.42);
+        }
+        float3 col = (part == 11) ? float3(0.985, 0.98, 0.96) : u.fur.rgb;
+        float3 ink = u.fur2.rgb;
+        float inkW = 3.05;
+        if (dCollar < 0.0 && part != 2 && part != 8) {
+            col = mix(col, u.acc.rgb, cover(dCollar, aa));
+        }
+        if (part == 2 && hh > 0 && f > 0.12) {
+            float fa = max(aa / headR * 1.15 / max(0.38, abs(f)), 0.012);
+            int mode = int(u.p1.z); float open = u.p1.w;
+            if (mode == 0 && open < 0.25) mode = 2;
+            if (u.p3.w > 0.02) {
+                float2 bl = float2((abs(l) - 0.42) / 0.16, (uu + 0.06) / 0.095);
+                float blushMask = (1.0 - smoothstep(0.3, 1.0, length(bl))) * 0.65 * u.p3.w * smoothstep(0.15, 0.40, f);
+                col = mix(col, u.inner.rgb, clamp(blushMask, 0.0, 0.82));
+            }
+            float ex = 0.285, ey = 0.065;
+            float2 e = float2(abs(l) - ex, uu - ey);
+            float eScale = max(0.5, u.p2.w);
+            if (abs(l) < 0.88) {
+                if (mode == 0 || mode == 4) {
+                    float ed = length(float2(e.x / (0.056 * eScale), e.y / (0.062 * eScale * mix(0.25, 1.0, open)))) - 1.0;
+                    col = mix(col, ink, cover(ed * 0.06 * eScale, fa));
+                } else if (mode == 1) {
+                    float2 g = float2(e.x / 0.12, (e.y + 0.03) / 0.12);
+                    float2 sc = float2(sin(1.0), cos(1.0)), qa = float2(abs(g.x), g.y);
+                    float arc = (sc.y * qa.x > sc.x * qa.y) ? length(qa - sc * 0.80) : abs(length(qa) - 0.80);
+                    col = mix(col, ink, cover((arc - 0.25) * 0.12, fa));
+                } else if (mode == 2) {
+                    float2 g = float2(e.x / 0.12, (-e.y + 0.03) / 0.12);
+                    float2 sc = float2(sin(1.0), cos(1.0)), qa = float2(abs(g.x), g.y);
+                    float arc = (sc.y * qa.x > sc.x * qa.y) ? length(qa - sc * 0.80) : abs(length(qa) - 0.80);
+                    col = mix(col, ink, cover((arc - 0.24) * 0.12, fa));
+                } else {
+                    float sgn = l >= 0 ? 1.0 : -1.0;
+                    float2 g = float2((l - sgn * ex) * sgn, uu - ey);
+                    float d1 = abs(g.y - 0.65 * (0.075 - g.x)) / 1.19;
+                    float d2 = abs(g.y + 0.65 * (0.075 - g.x)) / 1.19;
+                    float seg = max(min(d1, d2) - 0.025, max(-g.x - 0.065, g.x - 0.075));
+                    col = mix(col, ink, cover(seg, fa));
+                }
+            }
+            if (u.p2.z > 0.0) {
+                float2 np = float2(l / 0.068, (uu + 0.01) / 0.054);
+                col = mix(col, ink, cover((length(np) - 1.0) * 0.054, fa));
+            }
+            if (u.p2.x <= 0.05) {
+                float stem = cover(max(abs(l) - 0.026, max(-(uu + 0.145), (uu + 0.015))), fa);
+                float2 mL = float2(abs(l) - 0.105, uu + 0.135);
+                float wArc = abs(length(mL) - 0.105);
+                float wMask = cover(wArc - 0.028, fa) * step(mL.y, 0.02);
+                col = mix(col, ink, max(wMask, stem));
+            } else {
+                float k = u.p2.x; float2 g = float2(l, uu + 0.185);
+                float mw = 0.16, mh = 0.21 * k;
+                float mth = max(length(g / float2(mw, mh)) - 1.0, (g.y - 0.08 * k) / 0.2) * 0.18;
+                col = mix(col, ink, cover(mth - 0.028, fa));
+                col = mix(col, float3(0.95, 0.45, 0.50), cover(mth, fa));
+                col = mix(col, float3(1.0, 0.68, 0.72), cover(max(mth, (length((g + float2(0, 0.11 * k)) / float2(mw * 0.72, 0.095)) - 1.0) * 0.095), fa));
+            }
+            if (u.p2.y >= 0) {
+                float2 g = float2(l, uu - 0.50); float r = length(g), a = atan2(g.x, g.y) / 6.28318;
+                float cell = floor(a * 8 + 0.5), ca = cell / 8 * 6.28318; float2 c = float2(sin(ca), cos(ca)) * 0.155;
+                float on = fract(cell / 8 - u.p2.y);
+                col = mix(col, ink, cover(length(g - c) - 0.036, fa) * mix(0.15, 1.0, on * on) * step(r, 0.3));
+            }
+        }
+        float inside = cover(D, aa), inkEdge = cover(D - inkW, aa), ow = u.p1.y;
+        float whiteRim = cover(D - (inkW + ow), aa);
+        float shadow = u.p3.x * (0.80 * (1.0 - smoothstep(-12.0, 9.0, S)) + 0.68 * (1.0 - smoothstep(-5.0, 8.0, contact)));
+        float halo = 0.08 * (1.0 - smoothstep(inkW + ow, inkW + ow + 3.2, D));
+        float4 c = float4(0, 0, 0, max(shadow, halo));
+        c = c * (1 - whiteRim) + float4(u.outline.rgb, 1) * whiteRim;
+        c = c * (1 - inkEdge) + float4(ink, 1) * inkEdge;
+        c = c * (1 - inside) + float4(col, 1) * inside;
+        return c;
+    }
 
     float3 col = u.fur.rgb; float m = 0;
     bool isTiger = sp == 6, isLion = sp == 7, isBigCat = isTiger || isLion;
@@ -466,7 +559,7 @@ final class Renderer {
         // Scissor to tight projected bounds (body + outline + halo + ground shadow) so transparent canvas pixels cost zero GPU time.
         if !prims.isEmpty {
             var minX: Float = 1e9, minY: Float = 1e9, maxX: Float = -1e9, maxY: Float = -1e9
-            let pad = u.p1.y + 8.0, shPadX: Float = 14.0, shPadY: Float = 10.0
+            let pad = u.p1.y + ((u.p3.z >= 7.5) ? 12.0 : 8.0), shPadX: Float = 14.0, shPadY: Float = 10.0
             for q in prims {
                 let ra = q.a.w * 1.3 + pad, rb = q.b.w * 1.3 + pad
                 minX = min(minX, q.a.x - ra, q.b.x - rb); maxX = max(maxX, q.a.x + ra, q.b.x + rb)

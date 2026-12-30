@@ -22,8 +22,8 @@ enum Still {
     }
 
     private static func extraPad(_ s: Style, _ h: Float, _ e: Float, _ o: Float) -> CGFloat {
-        guard s.animal == .cat || s.animal == .tiger || s.animal == .lion else { return 0 }
-        let mane: Float = s.animal == .lion ? 16 : (s.animal == .tiger ? 4 : 0)
+        guard [.cat, .tiger, .lion, .maltese, .golden].contains(s.animal) else { return 0 }
+        let mane: Float = s.animal == .lion ? 16 : (s.animal == .tiger ? 4 : ((s.animal == .maltese || s.animal == .golden) ? 8 : 0))
         let dh = max(Float(0), s.head - 1) * h
         let de = max(Float(0), s.ears - 1) * e
         let dw = max(Float(0), s.outlineWidth - 1) * o

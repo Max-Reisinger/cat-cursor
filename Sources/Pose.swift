@@ -41,21 +41,21 @@ struct Pose {
     var tailUp: Float = 0.98, tailCurl: Float = 0.135, tailSide: Float = 0, tailSideCurl: Float = 0
     var rollX: Float = 0, rollY: Float = 0, lift: Float = 0, hipR: Float = 14.5
     var chestR: Float = 13.5, eyeOpen: Float = 1, mouth: Float = 0, tuck: Float = 0
-    var squash: Float = 0, tailWave: Float = 0.1, manePuff: Float = 1      // squash > 0 is tall and thin, < 0 is short and wide
+    var squash: Float = 0, tailWave: Float = 0.1, manePuff: Float = 1, melt: Float = 0      // squash > 0 is tall and thin, < 0 is short and wide
 
     /// How fast each joint follows its target, and how much it swings past (1 = not at all). Loose parts swing most.
     static let speed: Pose = {
         var p = Pose(); let feet = V3(repeating: 1.5), one = V3(repeating: 1)
         p.hip = one; p.chest = one; p.head = one * 0.82; p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tailBase = one
         p.headYaw = 0.8; p.headPitch = 0.8; p.headRoll = 0.7; p.earBack = 0.95; p.tailUp = 0.55; p.tailCurl = 0.42; p.tailSide = 0.5; p.tailSideCurl = 0.4
-        p.rollX = 0.8; p.rollY = 0.8; p.lift = 1; p.hipR = 1; p.chestR = 1; p.eyeOpen = 2; p.mouth = 1.4; p.tuck = 1.2; p.squash = 0.9; p.tailWave = 0.6; p.manePuff = 1.1
+        p.rollX = 0.8; p.rollY = 0.8; p.lift = 1; p.hipR = 1; p.chestR = 1; p.eyeOpen = 2; p.mouth = 1.4; p.tuck = 1.2; p.squash = 0.9; p.tailWave = 0.6; p.manePuff = 1.1; p.melt = 0.9
         return p
     }()
     static let calm: Pose = {
         var p = Pose(); let feet = V3(repeating: 1), body = V3(repeating: 0.68)
         p.hip = body; p.chest = body; p.head = V3(repeating: 0.55); p.fl = feet; p.fr = feet; p.hl = feet; p.hr = feet; p.tailBase = V3(repeating: 1)
         p.headYaw = 0.6; p.headPitch = 0.5; p.headRoll = 0.5; p.earBack = 0.35; p.tailUp = 0.75; p.tailCurl = 0.7; p.tailSide = 0.5; p.tailSideCurl = 0.55
-        p.rollX = 0.8; p.rollY = 1; p.lift = 0.8; p.hipR = 0.6; p.chestR = 0.6; p.eyeOpen = 1; p.mouth = 0.7; p.tuck = 1; p.squash = 0.34; p.tailWave = 1; p.manePuff = 0.45
+        p.rollX = 0.8; p.rollY = 1; p.lift = 0.8; p.hipR = 0.6; p.chestR = 0.6; p.eyeOpen = 1; p.mouth = 0.7; p.tuck = 1; p.squash = 0.34; p.tailWave = 1; p.manePuff = 0.45; p.melt = 0.55
         return p
     }()
 
@@ -147,6 +147,7 @@ final class Animator {
         if keepRoll { pose.rollY = goal.rollY; motion.rollY = 0 }
         pose.squash = max(-0.22, min(0.2, pose.squash)); pose.eyeOpen = clamp01(pose.eyeOpen); pose.mouth = max(0, pose.mouth); pose.tuck = clamp01(pose.tuck)
         pose.manePuff = max(0.75, min(1.4, pose.manePuff))
+        pose.melt = clamp01(pose.melt)
         pose.earBack = max(-0.15, min(1, pose.earBack))
         if act != .roll { pose.tailUp = max(-0.35, pose.tailUp); pose.tailCurl = max(-0.12, pose.tailCurl) }
     }
@@ -169,11 +170,13 @@ final class Animator {
         }
     }
     /// Extra turn on top of the heading (spinning, turning while purring).
+    private var isLinePuppy: Bool { animal == .maltese || animal == .golden }
     var spin: Float {
         switch act {
         case .purr:
             if animal == .tiger { return 0 }
             if animal == .lion { return sin(t * 2.5) * 0.22 }
+            if isLinePuppy { return sin(t * 14) * 0.20 }
             return smooth(t / 2) * 2 * .pi
         case .fall: return smooth(t / 0.8) * 4 * .pi
         case .play:
@@ -234,7 +237,17 @@ final class Animator {
         case .fall:
             p.tailUp = 0.5
             if animal == .lion { p.manePuff = 1.26 }
-            if t < 0.8 {
+            if isLinePuppy {
+                // Iconic Line Puppy melt-into-a-puddle reaction!
+                if t < 0.7 {
+                    run(&p); p.head.z += 3; p.earBack = 0.75
+                } else if t < 2.2 {
+                    p.hip = V3(-12, 0, 15); p.chest = V3(8, 0, 15); p.head = V3(19, 0, 21)
+                    p.hipR = 18.5; p.chestR = 16.5; p.melt = 0.82; p.earBack = 0.55; p.headPitch = -0.05
+                    p.fl = V3(26, 10, 4); p.fr = V3(26, -10, 4); p.hl = V3(-16, 12, 4); p.hr = V3(-16, -12, 4)
+                    p.tailUp = 0.1; p.tailSide = 0.3
+                } else { loaf(&p); p.head.z += 6 }
+            } else if t < 0.8 {
                 run(&p); p.head.z += 4
             } else if t < 2.15 {
                 let k = sin(time * 9) * 1.5
@@ -294,6 +307,14 @@ final class Animator {
                 p.headRoll = sin(time * 5.5) * 0.22; p.headYaw = sin(time * 5.5) * 0.26; p.headPitch = 0.18
                 p.manePuff = 1.08 + 0.05 * sin(time * 11)
                 p.tailSide = sin(time * 3.8) * 0.55
+            } else if isLinePuppy {
+                // Iconic Line Puppy joyful raised-paws wiggle + happy smile + rapid propeller tail!
+                p.hip = V3(-8, 0, 19); p.chest = V3(5, 0, 36); p.head = V3(11, 0, 58)
+                p.hipR = 17.5; p.chestR = 14.8
+                p.fl = V3(22, 7, 24 + sin(time * 16) * 3.5); p.fr = V3(22, -7, 24 - sin(time * 16) * 3.5)
+                p.hl = V3(4, 11, 5); p.hr = V3(4, -11, 5)
+                p.headRoll = sin(time * 11) * 0.22; p.headPitch = 0.16; p.mouth = 0.62; p.earBack = 0.45 + sin(time * 14) * 0.18
+                p.tailUp = 0.9; p.tailSide = sin(time * 18) * 0.75; p.tailWave = 0.4
             } else {
                 p.head.y = sin(time * 40) * 0.5; p.hip.y = -sin(time * 40) * 0.5; p.headPitch = 0.22
                 let f = phase * 1
@@ -339,7 +360,18 @@ final class Animator {
         }
         if animal == .lion {
             // Regal proud savanna stride: elevated chest & head, steady powerful steps, swaying tail tuft.
-            let a: Float = 11.5
+            if isLinePuppy {
+            // Super bouncy short-leg happy puppy trot with floppy ear bounce & propeller tail!
+            let a: Float = 10
+            p.hip = V3(-13, 0, 28); p.chest = V3(9, 0, 31); p.head = V3(18, 0, 54)
+            p.fl = V3(12, 6.2, 5) + foot(phase, a, 7.5); p.hr = V3(-15, -7, 5) + foot(phase + 0.08, a, 6.5)
+            p.fr = V3(12, -6.2, 5) + foot(phase + 0.5, a, 7.5); p.hl = V3(-15, 7, 5) + foot(phase + 0.58, a, 6.5)
+            let bounce = abs(sin(w)) * 4.2
+            p.lift = bounce * 0.55; p.headRoll = sin(w) * 0.10; p.earBack = 0.25 + abs(sin(w)) * 0.35
+            p.tailUp = 0.85; p.tailSide = sin(w * 2) * 0.65; p.tailWave = 0.35
+            return
+        }
+        let a: Float = 11.5
             p.hip = V3(-17, 0, 34); p.chest = V3(12, 0, 38); p.head = V3(23, 0, 64)
             p.headPitch = 0.22; p.manePuff = 1.03
             p.fl = V3(14, 7.5, 5) + foot(phase, a, 7.5); p.hr = V3(-20, -8, 5) + foot(phase + 0.08, a, 6.5)
@@ -348,6 +380,17 @@ final class Animator {
             p.hip.z += bob; p.chest.z -= bob * 0.4; p.head.z -= bob * 0.35
             p.hip.y = sin(w) * 1.0; p.chest.y = -sin(w) * 0.8; p.headRoll = sin(w) * 0.035
             p.tailBase = V3(-12, 0, 6); p.tailUp = 0.18 + sin(w * 2) * 0.06; p.tailSide = sin(w) * 0.45; p.tailCurl = 0.16; p.tailWave = 0.15
+            return
+        }
+        if isLinePuppy {
+            // Super bouncy short-leg happy puppy trot with floppy ear bounce & propeller tail!
+            let a: Float = 10
+            p.hip = V3(-13, 0, 28); p.chest = V3(9, 0, 31); p.head = V3(18, 0, 54)
+            p.fl = V3(12, 6.2, 5) + foot(phase, a, 7.5); p.hr = V3(-15, -7, 5) + foot(phase + 0.08, a, 6.5)
+            p.fr = V3(12, -6.2, 5) + foot(phase + 0.5, a, 7.5); p.hl = V3(-15, 7, 5) + foot(phase + 0.58, a, 6.5)
+            let bounce = abs(sin(w)) * 4.2
+            p.lift = bounce * 0.55; p.headRoll = sin(w) * 0.10; p.earBack = 0.25 + abs(sin(w)) * 0.35
+            p.tailUp = 0.85; p.tailSide = sin(w * 2) * 0.65; p.tailWave = 0.35
             return
         }
         let a: Float = 11
@@ -365,6 +408,7 @@ final class Animator {
         p.hl = V3(-17 - s * 19, 6.5, 5 + max(0, -c) * 7); p.hr = V3(-17 - sin(w - 0.4) * 19, -6.5, 5 + max(0, -cos(w - 0.4)) * 7)
         p.squash = s * (animal == .tiger ? 0.07 : 0.05); p.tailUp = (animal == .tiger ? 0.35 : 0.6) + c * 0.2; p.tailCurl = 0.07 + s * 0.05; p.tailWave = 0.16; p.earBack = animal == .tiger ? 0.46 : 0.35; p.hipR = 13.5; p.chestR = 12.5
         if animal == .lion { p.head.z += 4; p.manePuff = 1.07 }
+        if isLinePuppy { p.earBack = 0.62; p.mouth = 0.58; p.tailUp = 1.0; p.tailSide = sin(w * 2.5) * 0.8; p.tailWave = 0.45 }
     }
     private func sit(_ p: inout Pose) {
         let b = sin(time * 2.1)
@@ -389,6 +433,15 @@ final class Animator {
             p.tailSide = 0.90 + sin(time * 1.1) * 0.18; p.tailSideCurl = 0.26 + sin(time * 1.1 - 0.8) * 0.10; p.tailWave = 0
             return
         }
+        if isLinePuppy {
+            // Cute Line Puppy head-tilt sit with gentle happy tail wag!
+            p.hip = V3(-8, 0, 18); p.chest = V3(5, 0, 35 + b * 0.5); p.head = V3(10, 0, 57 + b * 0.7); p.hipR = 17.8 + b * 0.2; p.chestR = 14.6
+            p.fl = V3(13, 5.5, 5); p.fr = V3(13, -5.5, 5); p.hl = V3(4, 11, 5); p.hr = V3(4, -11, 5)
+            p.headRoll = (animal == .maltese ? 0.13 : -0.07) + sin(time * 1.4) * 0.05
+            p.tailBase = V3(-12, 0, -5); p.tailUp = animal == .maltese ? 0.32 : -0.08
+            p.tailSide = 0.88 + sin(time * 6.5) * 0.22; p.tailCurl = 0.18; p.tailWave = 0.25
+            return
+        }
         p.hip = V3(-8, 0, 17); p.chest = V3(4, 0, 38 + b * 0.5); p.head = V3(9, 0, 63 + b * 0.8); p.hipR = 18.5 + b * 0.2; p.chestR = 14.5
         p.fl = V3(12, 5, 5); p.fr = V3(12, -5, 5); p.hl = V3(5, 11, 5); p.hr = V3(5, -11, 5)
         p.tailBase = V3(-13, 0, -10); p.tailUp = -0.1; p.tailCurl = 0.07 + max(0, sin(time * 1.3)) * 0.09
@@ -411,6 +464,13 @@ final class Animator {
             p.hipR = 17.5 + b * 0.5; p.chestR = 15.0; p.headPitch = -0.10; p.headRoll = 0.10; p.manePuff = 1.05
             p.fl = V3(29, 7, 5); p.fr = V3(29, -7, 5); p.hl = V3(-8, 12, 5); p.hr = V3(-8, -12, 5)
             p.tailBase = V3(-13, 0, -8); p.tailUp = 0; p.tailCurl = 0.02; p.tailSide = 1; p.tailSideCurl = 0.42; p.tailWave = 0
+            return
+        }
+        if isLinePuppy {
+            p.hip = V3(-11, 0, 15 + b * 0.5); p.chest = V3(7, 0, 15); p.head = V3(18, 2, 22 + b * 0.5)
+            p.hipR = 17.5 + b * 0.4; p.chestR = 15.0; p.melt = 0.20; p.headRoll = 0.10; p.earBack = 0.32
+            p.fl = V3(19, 7, 5); p.fr = V3(19, -7, 5); p.hl = V3(-6, 11, 5); p.hr = V3(-6, -11, 5)
+            p.tailBase = V3(-12, 0, -5); p.tailUp = -0.05; p.tailSide = 0.92; p.tailCurl = 0.12; p.tailWave = 0
             return
         }
         loaf(&p)
