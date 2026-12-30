@@ -53,10 +53,38 @@ static class Toys
     }
 
     /// The pose that goes with the toy.
-    public static void Pose(this Plaything toy, ref Pose p, float t)
+    public static void Pose(this Plaything toy, ref Pose p, float t, Animal animal = Animal.cat)
     {
         float y = toy.At(t).p.y, z = toy.At(t).p.z;
         p.tailBase = new V3(-13, 0, -4); p.tailUp = 0.35f; p.tailCurl = 0.1f; p.tailSide = sin(t * 5) * 0.6f; p.tailSideCurl = sin(t * 5 - 0.9f) * 0.12f;
+        // Lion exclusive quirk during yarn play: periodically curls around chasing its own tufted tail!
+        if (animal == Animal.lion && (toy == Plaything.yarn || toy == Plaything.none))
+        {
+            float u = t % 5.0f;
+            if (u > 2.4f && u < 4.5f)
+            {
+                float k = sin((u - 2.4f) / 2.1f * PI);
+                p.hip = new V3(-14, 4 * k, 28); p.chest = new V3(10, -4 * k, 29); p.head = new V3(18, -8 * k, 46);
+                p.headYaw = -0.85f * k; p.headPitch = -0.15f; p.manePuff = 1.12f;
+                p.fl = new V3(18, 6, 5 + 6 * abs(sin(t * 9))); p.fr = new V3(18, -6, 5 + 6 * abs(cos(t * 9)));
+                p.tailUp = 0.55f; p.tailSide = -1.1f * k; p.tailSideCurl = -0.45f * k; p.tailCurl = 0.25f;
+                return;
+            }
+        }
+        // Tiger exclusive quirk during fish play: enthusiastic water splashing!
+        if (animal == Animal.tiger && toy == Plaything.fish)
+        {
+            float u = t % 6.4f;
+            if (u < 2.4f)
+            {
+                float q = frac(u / 0.6f); bool left = (int)(u / 0.6f) % 2 == 0;
+                Crouch(ref p); p.head.z += 2; p.headPitch = -0.24f;
+                var splashPaw = q < 0.35f ? new V3(36, left ? 5 : -5, 5 + 12 * sin(q / 0.35f * PI)) : new V3(24, left ? 7 : -7, 5);
+                if (left) p.fl = splashPaw; else p.fr = splashPaw;
+                p.tailUp = 0.72f; p.tailSide = sin(t * 7) * 0.45f;
+                return;
+            }
+        }
         switch (toy)
         {
             case Plaything.mouse:
@@ -132,16 +160,49 @@ static class Toys
     public static void Draw(Graphics g, Animator a)
     {
         var s = a.toy.At(a.toyTime); float h = a.heading, k = a.toyShow;
+        bool isLP = a.animal == Animal.maltese || a.animal == Animal.golden;
+        V3 sp = s.p; float sturn = s.turn;
+        if (isLP)
+        {
+            float u = a.toyTime % 4.0f;
+            if (u < 2.2f) { float b = abs(sin(a.toyTime * 7)); sp = new V3(37, sin(a.toyTime * 7) * 6, 8 + b * 8); sturn = sin(a.toyTime * 7) * 0.35f; }
+            else { float q = (u - 2.2f) / 1.8f, arc = 4 * frac(q * 2) * (1 - frac(q * 2)); sp = new V3(35, sin(q * 4 * PI) * 8, 12 + arc * 34); sturn = q * 4 * PI; }
+        }
         PointF On(V3 v) => new PointF(120 + v.x * cos(h) - v.y * sin(h), 58 + (v.x * sin(h) + v.y * cos(h)) * 0.42f + v.z * 0.9075f);
-        PointF p = On(s.p), low = On(new V3(s.p.x, s.p.y, 0)); float far = max(0.4f, 1 - s.p.z / 90), w = a.toy == Plaything.fish ? 26 : 19;
+        PointF p = On(sp), low = On(new V3(sp.x, sp.y, 0)); float far = max(0.4f, 1 - sp.z / 90), w = a.toy == Plaything.fish ? 26 : 19;
+        // Tiger water-splashing puddle & animated droplets when playing with fish!
+        if (a.animal == Animal.tiger && a.toy == Plaything.fish)
+        {
+            float u = a.toyTime % 6.4f;
+            using (var wb = new SolidBrush(Color.FromArgb((int)(clamp01(0.32f * k) * 255), 87, 194, 245))) g.FillEllipse(wb, low.X - 36, low.Y - 12, 72, 24);
+            float rip = frac(a.toyTime * 1.6f), rw = 24 + 44 * rip, rh = 8 + 14 * rip;
+            using (var wp = new Pen(Color.FromArgb((int)(clamp01((1 - rip) * 0.75f * k) * 255), 56, 168, 235), 1.5f)) g.DrawEllipse(wp, low.X - rw / 2, low.Y - rh / 2, rw, rh);
+            if (u < 2.4f)
+            {
+                float q = frac(u / 0.6f), arc = 4 * q * (1 - q);
+                using (var db = new SolidBrush(Color.FromArgb((int)(clamp01(0.9f * k * (1 - q * 0.6f)) * 255), 87, 199, 250)))
+                    foreach (var (dx, dy, r0) in new[] { (-18f, 18f, 2.8f), (-6f, 26f, 2.3f), (12f, 22f, 2.6f), (22f, 14f, 2.1f) })
+                        g.FillEllipse(db, low.X + dx * (0.4f + 0.8f * q) - r0, low.Y + dy * arc - r0, r0 * 2, r0 * 2.2f);
+            }
+        }
         using (var b = new SolidBrush(Color.FromArgb((int)(clamp01(0.15f * k * far) * 255), 0, 0, 0))) g.FillEllipse(b, low.X - w / 2 * far + 2, low.Y - 4, w * far, 6.5f * far);
-        if (a.toy == Plaything.feather)     // the string goes up and fades
+        if (a.toy == Plaything.feather && !isLP)     // the string goes up and fades
         {
             var top = new PointF(120 + (p.X - 120) * 0.45f, Rig.CanvasH - 4); PointF Q(float q) => new PointF(p.X + (top.X - p.X) * q * q, p.Y + (top.Y - p.Y) * q);
             for (int i = 0; i < 14; i++) using (var n = Round(Color.FromArgb((int)(clamp01((1 - i / 14f) * 0.9f * k) * 255), Style.Rgb("8A6A5A")), 1.3f)) g.DrawLine(n, Q(i / 14f), Q((i + 1) / 14f));
         }
         if (k < 0.02f) return;
-        var st = g.Save(); g.TranslateTransform(p.X, p.Y); g.ScaleTransform(k * (s.back ? -1 : 1), k); g.RotateTransform(s.turn * (cos(h) <= 0 ? -1 : 1) * 57.29578f); a.toy.Paint(g, a.toyTime); g.Restore(st);
+        var st = g.Save(); g.TranslateTransform(p.X, p.Y); g.ScaleTransform(k * (s.back && !isLP ? -1 : 1), k); g.RotateTransform(sturn * (cos(h) <= 0 ? -1 : 1) * 57.29578f);
+        if (isLP)
+        {
+            // Iconic comic hand-drawn puppy bone for all Line Puppy play!
+            var rects = new[] { new RectangleF(-8.5f, -2.8f, 17, 5.6f), new RectangleF(-11.5f, -5.6f, 6.2f, 6.2f), new RectangleF(-11.5f, -0.6f, 6.2f, 6.2f), new RectangleF(5.3f, -5.6f, 6.2f, 6.2f), new RectangleF(5.3f, -0.6f, 6.2f, 6.2f) };
+            using (var wp = Round(Style.Rgb("FAFAF7"), 3.6f)) foreach (var r in rects) g.DrawEllipse(wp, r);
+            using (var ip = Round(Style.Rgb("1B1919"), 2.4f)) foreach (var r in rects) g.DrawEllipse(ip, r);
+            using (var fb = new SolidBrush(Style.Rgb("FFFDF7"))) foreach (var r in rects) g.FillEllipse(fb, r);
+        }
+        else a.toy.Paint(g, a.toyTime);
+        g.Restore(st);
     }
     static Pen Round(Color c, float w) => new Pen(c, w) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
     static PointF P(float x, float y) => new PointF(x, y);
@@ -213,7 +274,7 @@ static class Toys
             g.Clear(Style.Rgb("F4F4F2"));
             for (int n = 0; n < 4; n++)
             {
-                var a = new Animator { heading = n % 2 == 0 ? -2.35f : -0.8f, toys = Real[n] }; a.play(Act.play); var s = Style.Builtins[new[] { 1, 0, 8, 4 }[n]];
+                var s = Style.Builtins[new[] { 1, 0, 7, 11 }[n]]; var a = new Animator { animal = s.animal, heading = n % 2 == 0 ? -2.35f : -0.8f, toys = Real[n] }; a.play(Act.play);
                 for (int k = 0; k < cols; k++) { for (int i = 0; i < 21; i++) a.step(1 / 60f); using (var to = new Surface(cw, chh)) { Still.Live(to, a, s, cw / 240f); Native.GdiFlush(); g.DrawImage(to.bmp, k % 9 * cw, (n * 2 + k / 9) * chh); } }
             }
             o.Save(path, ImageFormat.Png);

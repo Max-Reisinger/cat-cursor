@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 
 // Member names match the Mac app's styles.json, so styles can be shared between the two.
-enum Animal { cat, fox, bunny, bear, dog, picture }
+enum Animal { cat, fox, bunny, bear, dog, picture, tiger, lion, maltese, golden }
 enum Pattern { solid, tabby, tuxedo, patches, points, spots }
 enum Accessory { none, collar, bow, santa }
 
@@ -30,7 +30,7 @@ sealed class Style
     public static string[] AnimalLabels => Enum.GetNames(typeof(Animal)).Select(n => Lang.L("animal." + n)).ToArray();
     public static string[] PatternLabels => Enum.GetNames(typeof(Pattern)).Select(n => Lang.L("pattern." + n)).ToArray();
     public static string[] AccessoryLabels => Enum.GetNames(typeof(Accessory)).Select(n => Lang.L("wear." + n)).ToArray();
-    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!" }[(int)a];
+    public static string Word(Animal a) => new[] { "MEOW!", "YIP!", "SQUEAK!", "ROAR!", "WOOF!", "HEY!", "RAWR!", "ROAR!", "WOOF!", "WOOF!" }[(int)a];
 
     public static readonly Style[] Builtins = {
         new Style { id = "midnight" },
@@ -40,11 +40,19 @@ sealed class Style
         new Style { id = "siamese", name = "Siamese", pattern = Pattern.points, fur = "EFE2CC", fur2 = "4A382F", eye = "6FB6E8", pupil = "14202B", pupilSize = 0.62f, inner = "6B5145" },
         new Style { id = "smoke", name = "Smoke", pattern = Pattern.tabby, fur = "8E97A3", fur2 = "59626F", eye = "F2D24B", pupil = "15181C", pupilSize = 0.66f, inner = "C8A3A6", nose = true, accessory = Accessory.collar, chub = 1.1f },
         new Style { id = "santa", name = "Santa Paws", accessory = Accessory.santa },
+        // Big cats: Tigers & Lions with species-specific behaviors and sounds.
+        new Style { id = "tiger", name = "Tiger", animal = Animal.tiger, pattern = Pattern.tabby, fur = "F28D28", fur2 = "1E1918", eye = "FFC840", pupil = "14100E", pupilSize = 0.70f, inner = "E89B82", nose = true, accent = "F28D28", chub = 1.06f, word = "RAWR!" },
+        new Style { id = "whitetiger", name = "White Tiger", animal = Animal.tiger, pattern = Pattern.tabby, fur = "F4F2EE", fur2 = "25272E", eye = "68C7F0", pupil = "101620", pupilSize = 0.68f, outline = "DCE2EC", inner = "EFA8AC", nose = true, accent = "68C7F0", chub = 1.06f, word = "RAWR!" },
+        new Style { id = "lion", name = "Lion", animal = Animal.lion, pattern = Pattern.solid, fur = "F0B856", fur2 = "8D4A1F", eye = "F7B733", pupil = "19120D", pupilSize = 0.70f, inner = "E6A77C", nose = true, accent = "E5A82E", chub = 1.05f, word = "ROAR!" },
+        new Style { id = "whitelion", name = "White Lion", animal = Animal.lion, pattern = Pattern.solid, fur = "F6EFE2", fur2 = "C89B54", eye = "E8AE38", pupil = "1B1510", pupilSize = 0.68f, outline = "E5DEC9", inner = "EAB49A", nose = true, accent = "D9A542", chub = 1.05f, word = "ROAR!" },
+        // Line Puppies: Maltese & Golden Retriever comic duo!
+        new Style { id = "maltese", name = "Line Puppy", animal = Animal.maltese, pattern = Pattern.solid, fur = "FFFFFF", fur2 = "1B1919", eye = "1B1919", pupil = "1B1919", pupilSize = 0.72f, outline = "FFFFFF", inner = "FF9FB0", nose = true, accent = "FA5C75", chub = 1.05f, word = "WOOF!" },
+        new Style { id = "golden", name = "Golden Puppy", animal = Animal.golden, pattern = Pattern.solid, fur = "D9C2A3", fur2 = "1B1919", eye = "1B1919", pupil = "1B1919", pupilSize = 0.72f, outline = "FFFFFF", inner = "F6968D", nose = true, accent = "FA5C75", accessory = Accessory.collar, accessoryColor = "E86458", chub = 1.06f, word = "WOOF!" },
     };
     /// What people read. A style is saved with its English words, and words somebody typed are never translated.
     public string Title { get { var b = Builtins.FirstOrDefault(x => x.id == id); return b != null && b.name == name ? Lang.L("style." + id) : name; } }
     public string Says => Words.TryGetValue(word ?? "", out var k) ? Lang.L("word." + k) : word;
-    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada" };
+    static readonly Dictionary<string, string> Words = new Dictionary<string, string> { ["MEOW!"] = "meow", ["YIP!"] = "yip", ["SQUEAK!"] = "squeak", ["ROAR!"] = "roar", ["RAWR!"] = "rawr", ["WOOF!"] = "woof", ["HEY!"] = "hey", ["RIBBIT!"] = "ribbit", ["ZAP!"] = "zap", ["FWOOSH!"] = "fwoosh", ["BRRR!"] = "brrr", ["BOOM!"] = "boom", ["POOF!"] = "poof", ["TA-DA!"] = "tada" };
     public bool IsBuiltin => Builtins.Any(b => b.id == id);
     public Style Copy() => (Style)MemberwiseClone();
 
@@ -81,8 +89,9 @@ sealed class Style
     static T Pick<T>(params T[] l) => l[R.Next(l.Length)];
     public static Style Surprise()
     {
-        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = Animal.cat };
-        s.word = Word(s.animal); s.pattern = (Pattern)R.Next(6);
+        var animal = Pick(Animal.cat, Animal.cat, Animal.tiger, Animal.lion, Animal.maltese, Animal.golden);
+        var s = new Style { name = Pick(Lang.L("surprise.names").Split(',', '，', '、').Select(x => x.Trim()).Where(x => x != "").DefaultIfEmpty("Biscuit").ToArray()), animal = animal };
+        s.word = Word(s.animal); s.pattern = animal == Animal.tiger ? Pattern.tabby : (animal == Animal.lion || animal == Animal.maltese || animal == Animal.golden ? Pattern.solid : (Pattern)R.Next(6));
         double h = In(0, 1); bool dark = R.Next(2) == 0;
         s.fur = Hsb(h, In(0.15, 0.7), dark ? In(0.1, 0.35) : In(0.75, 1));
         s.fur2 = Hsb(h + In(-0.08, 0.08), In(0.2, 0.7), dark ? In(0.6, 1) : In(0.3, 0.6));

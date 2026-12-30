@@ -24,6 +24,8 @@ sealed class Follower
     public double size = 1;             // points per rig unit
     public bool allowSleep = true;
     public Plaything toy = Plaything.none;      // what it plays with when nothing happens
+    Animal _animal = Animal.cat;
+    public Animal animal { get => _animal; set { _animal = value; anim.animal = value; } }
     public double calm; double playFrom = 12, playFor = 15;   // calm: no mouse and no keyboard
     public double shrink = 1, idle, gap;
     public Act? cue;                    // set for the one frame where a move with a sound begins
@@ -124,7 +126,7 @@ sealed class Follower
         }
         else if (m.busy) anim.play(Act.loading);
         else if (act == Act.sleep && idle < 0.1) anim.play(Act.wake);
-        else if (idle > (toy == Plaything.none ? 40 : 80) && allowSleep) anim.play(Act.sleep);
+        else if (idle > (animal == Animal.lion ? (toy == Plaything.none ? 25 : 60) : (toy == Plaything.none ? 40 : 80)) && allowSleep) anim.play(Act.sleep);
         else if (toy != Plaything.none && calm > playFrom)
         {
             anim.toys = toy;

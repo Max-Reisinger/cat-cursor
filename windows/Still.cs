@@ -14,7 +14,7 @@ static class Still
     public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
     {
         bool pic = s.animal == Animal.picture;
-        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
+        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time, 1, a.wind);
         if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
         if (!pic && !bones && !Effects.Active(a)) return;
         using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
@@ -23,7 +23,7 @@ static class Still
     public static Bitmap Image(Style s, Act act = Act.idle, float t = 0, float heading = -2.3f, float scale = 2, RectangleF? crop = null, float shadow = 1, bool bones = false, Func<Pose, Pose> tweak = null)
     {
         var r = crop ?? Whole; int w = Math.Max(1, (int)(r.Width * scale)), h = Math.Max(1, (int)(r.Height * scale));
-        var a = new Animator { heading = heading }; if (act == Act.walk) a.gait = 1.6f; else if (act == Act.run) a.gait = 2.6f;
+        var a = new Animator { animal = s.animal, heading = heading }; if (act == Act.walk) a.gait = 1.6f; else if (act == Act.run) a.gait = 2.6f;
         a.play(act); a.seek(t);
         using (var to = new Surface(w, h))
         {
@@ -34,7 +34,7 @@ static class Still
             }
             else
             {
-                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow);
+                var f = Rig.Build(tweak == null ? a.pose : tweak(a.pose), s, heading + a.spin, a.eyes, act == Act.loading ? M.frac(t) : -1, t, shadow, a.wind);
                 Renderer.Shared.Draw(f, to, scale, r.X, r.Y);
                 using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, h, scale, r.X, r.Y); Effects.Draw(g, a, f, s, bones); }
             }
@@ -45,7 +45,7 @@ static class Still
     /// Just the head, for the taskbar corner icon.
     public static Bitmap Head(Style s, int px)
     {
-        float extra = s.animal == Animal.cat ? Math.Max(0f, s.head - 1) * 18 + Math.Max(0f, s.ears - 1) * 16 + Math.Max(0f, s.outlineWidth - 1) * 6 : 0;
+        float extra = (s.animal == Animal.cat ? Math.Max(0f, s.head - 1) * 18 + Math.Max(0f, s.ears - 1) * 16 + Math.Max(0f, s.outlineWidth - 1) * 6 : 0) + (s.animal == Animal.lion ? 16 : 0);
         float side = (s.animal == Animal.bunny ? 106 : 82) + extra;
         if (s.animal == Animal.picture) { var b = new Bitmap(px, px, PixelFormat.Format32bppPArgb); using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; Sticker.Use(s, img => g.DrawImage(img, 0, 0, px, px)); } return b; }
         return Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, 88 - extra * 0.15f, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; return p; });
@@ -59,7 +59,7 @@ static class Still
         {
             g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.Half; g.FillEllipse(gold, 0, 0, px, px);
             if (s.animal == Animal.picture) { Sticker.Use(s, img => g.DrawImage(img, px * 0.12f, px * 0.12f, px * 0.76f, px * 0.76f)); return b; }
-            float extra = s.animal == Animal.cat ? Math.Max(0f, s.head - 1) * 20 + Math.Max(0f, s.ears - 1) * 18 + Math.Max(0f, s.outlineWidth - 1) * 6 : 0;
+            float extra = (s.animal == Animal.cat ? Math.Max(0f, s.head - 1) * 20 + Math.Max(0f, s.ears - 1) * 18 + Math.Max(0f, s.outlineWidth - 1) * 6 : 0) + (s.animal == Animal.lion ? 18 : 0);
             float side = (s.animal == Animal.bunny ? 124 : 98) + extra, y = (s.animal == Animal.bunny ? 78 : 72) - extra * 0.12f;
             using (var i = Image(s, Act.sit, 0, -1.75f, px / side + 0.0001f, new RectangleF(120 - side / 2, y, side, side), 0, false, p => { p.headPitch = 0.3f; p.headRoll = 0.1f; p.eyeOpen = 1; p.earBack = 0; p.tailSide = 0; p.tailUp = 0; return p; }))
             using (var q = new TextureBrush(i)) g.FillEllipse(q, 0, 0, px, px);
@@ -77,7 +77,7 @@ static class Still
             path.AddArc(m, m, r, r, 180, 90); path.AddArc(m + w - r, m, r, r, 270, 90); path.AddArc(m + w - r, m + w - r, r, r, 0, 90); path.AddArc(m, m + w - r, r, r, 90, 90); path.CloseFigure();
             using (var q = new LinearGradientBrush(new PointF(0, 0), new PointF(0, px), Style.Rgb(Model.Red ? "DE5F76" : "F3CB57"), Style.Rgb(Model.Red ? "A92C46" : "DDA526"))) g.FillPath(q, path);
             if (s.animal == Animal.picture) { Sticker.Use(s, img => g.DrawImage(img, px * 0.13f, px * 0.13f, px * 0.74f, px * 0.74f)); return b; }
-            float extra = s.animal == Animal.cat ? Math.Max(0f, s.head - 1) * 22 + Math.Max(0f, s.ears - 1) * 20 + Math.Max(0f, s.outlineWidth - 1) * 6 : 0;
+            float extra = (s.animal == Animal.cat ? Math.Max(0f, s.head - 1) * 22 + Math.Max(0f, s.ears - 1) * 20 + Math.Max(0f, s.outlineWidth - 1) * 6 : 0) + (s.animal == Animal.lion ? 18 : 0);
             float side = (s.animal == Animal.bunny ? 132 : 98) + extra;
             using (var i = Image(s, Act.sit, 0, -1.85f, px / side + 0.0001f, new RectangleF(120 - side / 2, 78 - extra * 0.12f, side, side), 0, false, p => { p.headRoll = 0.1f; p.headPitch = 0.3f; p.tailSide = 0; p.tailUp = 0; p.eyeOpen = 1; p.earBack = 0; return p; }))
             using (var q = new TextureBrush(i)) g.FillPath(q, path);

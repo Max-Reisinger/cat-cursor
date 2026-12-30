@@ -3,8 +3,16 @@ on:
   push:
     branches: [main, windows]
     paths: ['windows/**', 'Sounds/**', 'Languages/**', '.github/workflows/windows.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub release tag to attach Cat-Cursor-Windows.exe to (e.g. v2.0)'
+        required: false
+        default: ''
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -23,6 +31,7 @@ jobs:
             if ($p.ExitCode) { Get-Content "$env:TEMP/catcursor-error.txt"; exit 1 }
             Copy-Item cat.ico ../shots; dotnet build -c Release -o out -nologo -v q
           }
+          Copy-Item "out/Cat Cursor.exe" "out/Cat-Cursor-Windows.exe" -Force
           Get-ChildItem out | Format-Table Name, Length
       - name: Test
         run: |
@@ -45,10 +54,18 @@ jobs:
           Start-Process $e -Wait; "copies after opening it twice: " + (Get-Process 'Cat Cursor').Count
           $p.Kill(); Start-Sleep 2; $left = @(Get-Process 'Cat Cursor' -ErrorAction SilentlyContinue).Count; "copies after it was killed: $left"
           if ($left) { exit 1 }
+      - name: Attach Cat-Cursor-Windows.exe to Release
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
+        run: |
+          gh release upload "$env:TAG" "out/Cat-Cursor-Windows.exe" --clobber
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows
           path: |
+            windows/out/Cat-Cursor-Windows.exe
             windows/out/Cat Cursor.exe
             shots

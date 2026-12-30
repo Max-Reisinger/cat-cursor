@@ -88,6 +88,31 @@ static class SelfTest
         b1.Speak(nl.id); Check("somebody's own language works", Lang.L("tab.style") == "Stijl" && Lang.L("tab.cursor") == "Cursor" && Finds("nl-BE") == nl.id, nl.id); Check("its file stays in its folder", Path.GetFullPath(Path.GetDirectoryName(nl.file)) == Path.GetFullPath(Lang.Folder)); Check("adding it again replaces it", Lang.All.Count == had);
         b1.Save(); Lang.Use("en"); var again = new Model(); Check("the language is remembered", again.set.language == nl.id && Lang.Now.id == nl.id); Lang.Remove(nl); again.Speak(""); Check("a language can be removed", Lang.All.Count == had - 1 && Lang.Now.file == null); again.Speak("en"); again.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
+        // Updater checks
+        Check("updater version compare", Updater.IsNewer("v2.0", "1.9") && Updater.IsNewer("2.0.1", "2.0") && !Updater.IsNewer("v2.0", "2.0") && !Updater.IsNewer("v1.9", "2.0"));
+        Check("updater trusted URLs", Updater.IsTrustedURL(Updater.FallbackDownload) && !Updater.IsTrustedURL(new Uri("http://github.com/a/b.exe")) && !Updater.IsTrustedURL(new Uri("https://evil.example.com/a.exe")));
+        // Built-ins: only cats, tigers, lions, and Line Puppies
+        Check("built-ins species", Style.Builtins.All(x => new[] { Animal.cat, Animal.tiger, Animal.lion, Animal.maltese, Animal.golden }.Contains(x.animal)));
+        // Line Puppy balanced four-legged <-> bipedal moves
+        foreach (var (sp, name) in new[] { (Animal.maltese, "maltese"), (Animal.golden, "golden") })
+        {
+            var pf = Fresh(); pf.animal = sp; Go(0.8, pf, (t, i) => At(500, 500));
+            Check(name + " rests on all fours in idle", pf.anim.pose.fl.z < 12 && pf.anim.pose.chest.z < 30);
+            var pp = new Animator { animal = sp }; pp.play(Act.purr, true); for (int i = 0; i < 45; i++) pp.step(1 / 60f);
+            Check(name + " stands upright for interactive moves", pp.pose.fl.z > 25 && pp.pose.chest.z > 34);
+            var pa = new Animator { animal = sp }; float wlp = 0;
+            foreach (Act act in Enum.GetValues(typeof(Act))) { pa.play(act, true); for (int i = 0; i < 40; i++) { pa.step(1 / 60f); wlp = new[] { wlp, pa.pose.head.Length, pa.pose.fl.Length, pa.pose.hl.Length }.Max(); } }
+            Check(name + " all 17 moves hold together", wlp < 95, wlp);
+        }
+        // Tiger & Lion species habits
+        foreach (var (sp, name) in new[] { (Animal.tiger, "tiger"), (Animal.lion, "lion") })
+        {
+            var bf = Fresh(); bf.animal = sp;
+            var bw = Go(1, bf, (t, i) => At(500 + 90 * t, 500));
+            Check(name + " walks with species gait", bw.Contains(Act.walk) && (sp == Animal.tiger ? bf.anim.pose.chest.z < 26 : bf.anim.pose.chest.z > 34));
+            var bs = Go(30, bf, (t, i) => At(500, 500));
+            Check(name + " rests with species habit", bs.Contains(Act.sit) && (sp == Animal.lion ? bf.anim.act == Act.sleep : true));
+        }
         File.WriteAllText(path, log.ToString()); return ok;
     }
     sealed class Box { public MouseSample m; }

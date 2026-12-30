@@ -54,6 +54,7 @@ static class Program
             model.Toggled += () => { if (model.set.enabled) overlay.Start(); else overlay.Stop(); };
             if (model.set.enabled) overlay.Start();
             if (!args.Contains("--background")) tray.OpenStudio();
+            Updater.Shared.StartBackgroundChecks(app);
             app.SessionEnding += (o, e) => { overlay.Stop(); model.Save(); };
             var wait = ThreadPool.RegisterWaitForSingleObject(show, (o, t) => app.Dispatcher.BeginInvoke(new Action(tray.OpenStudio)), null, -1, false);
             app.Run();
@@ -111,6 +112,8 @@ sealed class Tray : NativeWindow, IDisposable
         l.Add(styles);
         Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled);
         Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
+        if (Updater.Shared.Available is Updater.Release rel) Add(Lang.L("update.found", "version", "v" + rel.Version), () => Updater.Shared.Install(rel));
+        else Add(Lang.L("update.check") + " (v" + Updater.CurrentVersion + ")", () => Updater.Shared.Check(true));
         Add(Lang.L("menu.customize"), OpenStudio); Add(Lang.L("menu.quit"), app.Shutdown);
     }
     public void OpenStudio()

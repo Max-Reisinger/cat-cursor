@@ -192,6 +192,7 @@ sealed class Studio : Window
     {
         var now = ((RenderingEventArgs)e).RenderingTime; if (now == last || WindowState == WindowState.Minimized) return;
         float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(now - last).TotalSeconds, 0.001f, 0.05f); last = now;
+        anim.animal = model.Current.animal;
         anim.gait = act == Act.run ? 2.7f : 1.5f; anim.step(dt);
         if (act.Duration() != null && anim.finished) Play(Act.idle);
         double z = 436 / 240.0 * VisualTreeHelper.GetDpi(this).DpiScaleX; int w = (int)(240 * z), h = (int)(220 * z);
@@ -332,7 +333,7 @@ sealed class Studio : Window
             }
             Pick(L("edit.pattern"), Skin.PatternLabels, x => (int)x.pattern, (x, i) => x.pattern = (Pattern)i);
             Tint(L("edit.mainColour"), x => x.fur, (x, v) => x.fur = v);
-            if (s.pattern != Pattern.solid || s.animal == Animal.bear) Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v);
+            if (s.pattern != Pattern.solid || s.animal == Animal.bear || s.animal == Animal.lion || s.animal == Animal.tiger || s.animal == Animal.maltese || s.animal == Animal.golden) Tint(L("edit.secondColour"), x => x.fur2, (x, v) => x.fur2 = v);
             Tint(L("edit.insideEars"), x => x.inner, (x, v) => x.inner = v);
         }
         else if (open == 1)
@@ -382,6 +383,24 @@ sealed class Studio : Window
         Head(L("cursor.reactsTitle"));
         Note(string.Join("\n", new[] { "click", "drag", "scroll", "volume", "gentle", "hard", "opening", "alone" }.Select(k => L("reacts." + k))));
         Note(L("cursor.shortcut", "keys", "Ctrl + Alt + Shift + C"));
+        Line();
+        var verRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var verBtn = Pill("update.check", () => { if (Updater.Shared.Available is Updater.Release rel) Updater.Shared.Install(rel); else Updater.Shared.Check(true); }, false);
+        void SyncUpdate()
+        {
+            if (Updater.Shared.State == Updater.Kind.Checking) verBtn.Content = L("update.checking");
+            else if (Updater.Shared.State == Updater.Kind.Downloading) verBtn.Content = L("update.downloading", "pct", ((int)(Updater.Shared.Progress * 100)).ToString());
+            else if (Updater.Shared.State == Updater.Kind.Installing) verBtn.Content = L("update.installing");
+            else if (Updater.Shared.State == Updater.Kind.UpToDate) verBtn.Content = L("update.latest");
+            else if (Updater.Shared.Available is Updater.Release rel) verBtn.Content = L("update.found", "version", "v" + rel.Version);
+            else verBtn.Content = L("update.check");
+        }
+        SyncUpdate();
+        Action onUpd = SyncUpdate; Updater.Shared.Changed += onUpd;
+        verBtn.Unloaded += (o, e) => Updater.Shared.Changed -= onUpd;
+        DockPanel.SetDock(verBtn, Dock.Right); verRow.Children.Add(verBtn);
+        verRow.Children.Add(new TextBlock { Text = "Cat Cursor v" + Updater.CurrentVersion, FontSize = 12, Foreground = Soft, VerticalAlignment = VerticalAlignment.Center });
+        side.Children.Add(verRow);
     }
 
     void ToyTiles()

@@ -22,7 +22,7 @@ static class Effects
     }
     static readonly System.Collections.Generic.Dictionary<string, FontFamily> fonts = new System.Collections.Generic.Dictionary<string, FontFamily>();
 
-    public static bool Active(Animator a) => a.toyShow > 0.02f || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
+    public static bool Active(Animator a) => a.toyShow > 0.02f || (a.act == Act.sit && (a.animal == Animal.maltese || a.animal == Animal.golden)) || a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
 
     /// Sets up `g` so that canvas units, y up, land on the picture.
     public static void Setup(Graphics g, int h, float scale, float ox = 0, float oy = 0)
@@ -41,14 +41,58 @@ static class Effects
         if (a.toyShow > 0.02f) Toys.Draw(g, a);
         switch (a.act)
         {
+            case Act.sit when s.animal == Animal.maltese || s.animal == Animal.golden:
+            {
+                // Cute comic tail-wag motion lines ("//") matching the Line Puppy reference!
+                float side = Math.Cos(a.heading) <= 0 ? 1 : -1;
+                float wag = Sin(a.time * 6.5) * 2.5f;
+                float tx = 120 + side * 40, ty = 58 + 20 + wag;
+                var ink = Fade(Style.Rgb(s.fur2), 0.9);
+                for (int i = 0; i < 2; i++)
+                {
+                    float ox = tx + side * i * 6.5f, oy = ty - i * 2.0f;
+                    Line(g, new[] { new PointF(ox, oy), new PointF(ox + side * 4.5f, oy + 6.0f) }, ink, 1.8f, Fade(White, 0.85));
+                }
+                break;
+            }
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
             {
                 float k = (t - 0.09f) / 0.3f; if (k <= 0 || k >= 1) break;
                 double way = Math.Atan2(Math.Sin(a.heading) * 0.42, Math.Cos(a.heading));
-                for (int i = -2; i <= 2; i++)
+                if (s.animal == Animal.maltese || s.animal == Animal.golden)
                 {
-                    double q = way + i * 0.5; float r0 = 9 + 7 * k, r1 = r0 + 7 * (1 - k * 0.6f), ux = Cos(q), uy = Sin(q) * 0.75f;
-                    Line(g, new[] { new PointF(f.paw.x + ux * r0, f.paw.y + uy * r0), new PointF(f.paw.x + ux * r1, f.paw.y + uy * r1) }, Grey(0.1, 1 - k), 1.7f, Fade(White, 0.8 * (1 - k)));
+                    var col = Fade(accent, 1 - k); var h = Fade(White, 0.95 * (1 - k));
+                    Heart(g, f.paw.x + Cos(way) * (10 + 10 * k), f.paw.y + 8 + 14 * k, 5.0f + 1.5f * (1 - k), col, h);
+                    Heart(g, f.paw.x - Cos(way) * 5 + 8 * k, f.paw.y + 14 + 18 * k, 3.6f, Fade(accent, 0.85 * (1 - k)), h);
+                }
+                else if (s.animal == Animal.tiger)
+                {
+                    var col = Grey(0.08, 1 - k); var h = Fade(White, 0.9 * (1 - k));
+                    float ux = Cos(way), uy = Sin(way) * 0.75f, px = -uy, py = ux, len = 18 * Math.Min(1, k * 2.2f);
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        float off = i * 5.2f, sx = f.paw.x + px * off - ux * 6, sy = f.paw.y + py * off - uy * 6;
+                        Line(g, new[] { new PointF(sx, sy), new PointF(sx + ux * len * 0.55f + px * 2.2f, sy + uy * len * 0.55f + py * 2.2f), new PointF(sx + ux * len, sy + uy * len) }, col, 2.3f, h);
+                    }
+                }
+                else if (s.animal == Animal.lion)
+                {
+                    for (int i = 0; i < 2; i++)
+                    {
+                        float rk = Math.Max(0, Math.Min(1, k * 1.3f - i * 0.22f)); if (rk <= 0) continue;
+                        float rx = 10 + 22 * rk, ry = rx * 0.42f;
+                        var r = new RectangleF(f.paw.x - rx, f.paw.y - ry, rx * 2, ry * 2);
+                        using (var pw = new Pen(Fade(White, (1 - rk) * 0.85), 4.2f)) g.DrawEllipse(pw, r);
+                        using (var pa = new Pen(Fade(accent, (1 - rk) * 0.92), 2.0f)) g.DrawEllipse(pa, r);
+                    }
+                }
+                else
+                {
+                    for (int i = -2; i <= 2; i++)
+                    {
+                        double q = way + i * 0.5; float r0 = 9 + 7 * k, r1 = r0 + 7 * (1 - k * 0.6f), ux = Cos(q), uy = Sin(q) * 0.75f;
+                        Line(g, new[] { new PointF(f.paw.x + ux * r0, f.paw.y + uy * r0), new PointF(f.paw.x + ux * r1, f.paw.y + uy * r1) }, Grey(0.1, 1 - k), 1.7f, Fade(White, 0.8 * (1 - k)));
+                    }
                 }
                 break;
             }
@@ -63,7 +107,19 @@ static class Effects
             {
                 float pop = Math.Min(1, t / 0.13f), fade = Math.Max(0, (t - 0.88f) / 0.22f), size = (0.62f + 0.5f * a.loudness) * (pop < 1 ? pop * 1.12f : 1) * (1 - fade * 0.35f), al = 1 - fade;
                 if (size <= 0.05f) break;
-                float left = Math.Cos(a.heading) > 0.2 ? 1 : -1, w = Math.Max(60, Width(s.Says, 23) + 28), half = w / 2 * size;
+                float left = Math.Cos(a.heading) > 0.2 ? 1 : -1;
+                if (s.animal == Animal.tiger || s.animal == Animal.lion)
+                {
+                    float baseDeg = left > 0 ? 0f : 180f, ox = hx + left * 14, oy = hy - 4;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float rk = (t * 1.6f + i * 0.28f) % 1f, rad = (s.animal == Animal.lion ? 22f : 18f) + rk * 26f, wa = (1 - rk) * al * 0.85f;
+                        var rect = new RectangleF(ox - rad, oy - rad, rad * 2, rad * 2);
+                        using (var pw = Round(Fade(White, wa * 0.8), 4.4f)) g.DrawArc(pw, rect, baseDeg - 33f, 66f);
+                        using (var pa = Round(Fade(accent, wa), 2.3f)) g.DrawArc(pa, rect, baseDeg - 33f, 66f);
+                    }
+                }
+                float w = Math.Max(60, Width(s.Says, 23) + 28), half = w / 2 * size;
                 float x = Math.Min(Math.Max(hx + left * 26, half + 4), Rig.CanvasW - half - 4), y = Math.Min(top + 24, Rig.CanvasH - 21);
                 var st = g.Save(); g.TranslateTransform(x, y); g.ScaleTransform(size, size);
                 foreach (var (dx, dy, r) in new[] { (-left * 14, -24f, 4.2f), (-left * 18, -32f, 2.6f) }) Oval(g, new RectangleF(dx - r, dy - r * 0.85f, 2 * r, 1.7f * r), 2, al);
@@ -79,12 +135,23 @@ static class Effects
                     float k = t / 1.5f - i * 0.16f; if (k <= 0 || k >= 1) continue;
                     Heart(g, hx + (i % 2 == 0 ? 1 : -1) * (17 + i * 4) + Sin(k * 8) * 2, top - 8 + 34 * k, 5.5f + i % 3 * 1.6f, Fade(accent, 1 - k * k), Fade(White, 1 - k * k));
                 }
-                float v = Sin(t * 45);
-                foreach (int side in new[] { -1, 1 }) for (int i = 0; i < 2; i++)
+                if (s.animal == Animal.tiger)
+                {
+                    foreach (int side in new[] { -1, 1 })
                     {
-                        float x = 120 + side * ((i == 0 ? 46 : 51) + v), c = x + side * 10 / 3f;
-                        using (var p = Round(Grey(0.45, i == 0 ? 0.75 : 0.35), 1.6f)) g.DrawBezier(p, x, 82, c, 89.3f, c, 96.7f, x, 104);
+                        float pk = (t * 1.5f + (side > 0 ? 0.5f : 0f)) % 1f, px = hx + side * (20 + 16 * pk), py = hy - 4 + 8 * pk, r = 3.5f + 3.5f * pk;
+                        using (var b = new SolidBrush(Fade(White, (1 - pk) * 0.78))) g.FillEllipse(b, px - r, py - r * 0.8f, r * 2, r * 1.6f);
                     }
+                }
+                else
+                {
+                    float v = Sin(t * 45);
+                    foreach (int side in new[] { -1, 1 }) for (int i = 0; i < 2; i++)
+                        {
+                            float x = 120 + side * ((i == 0 ? 46 : 51) + v), c = x + side * 10 / 3f;
+                            using (var p = Round(Grey(0.45, i == 0 ? 0.75 : 0.35), 1.6f)) g.DrawBezier(p, x, 82, c, 89.3f, c, 96.7f, x, 104);
+                        }
+                }
                 break;
             }
             case Act.fall when t > 0.8f:
