@@ -9,7 +9,25 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let me = Bundle.main.bundleIdentifier ?? ""
-        if !me.isEmpty, NSRunningApplication.runningApplications(withBundleIdentifier: me).count > 1 { NSApp.terminate(nil); return }
+        if !me.isEmpty {
+            let myPID = ProcessInfo.processInfo.processIdentifier
+            let myURL = Bundle.main.bundleURL.standardizedFileURL
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: me).filter { $0.processIdentifier != myPID }
+            if !others.isEmpty {
+                let sameCopy = others.contains { $0.bundleURL?.standardizedFileURL == myURL }
+                if sameCopy {
+                    others.first?.activate()
+                    NSApp.terminate(nil); return
+                }
+                // Running from a different/newer bundle path: cleanly replace the older running copy!
+                for app in others { app.terminate() }
+                let deadline = Date().addingTimeInterval(1.5)
+                while others.contains(where: { !$0.isTerminated }) && Date() < deadline {
+                    Thread.sleep(forTimeInterval: 0.05)
+                }
+                for app in others where !app.isTerminated { app.forceTerminate() }
+            }
+        }
         overlay = Overlay(); overlay.model = model
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.target = self; item.button?.action = #selector(openMenu); item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])

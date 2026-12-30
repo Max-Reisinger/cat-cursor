@@ -15,10 +15,10 @@
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('cat.ico')">cat.ico</ApplicationIcon>
-    <Version>2.0.1</Version>
+    <Version>2.0.2</Version>
     <Product>Cat Cursor</Product>
     <AssemblyTitle>Cat Cursor</AssemblyTitle>
-    <Company>brocketdesign</Company>
+    <Company>Max-Reisinger</Company>
     <GenerateSupportedRuntime>true</GenerateSupportedRuntime>
   </PropertyGroup>
   <ItemGroup>

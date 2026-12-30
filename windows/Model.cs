@@ -93,4 +93,16 @@ sealed class Model
         get { using (var k = Registry.CurrentUser.OpenSubKey(Run)) return k?.GetValue("Cat Cursor") is string s && s.IndexOf(Program.Exe, StringComparison.OrdinalIgnoreCase) >= 0; }
         set { using (var k = Registry.CurrentUser.CreateSubKey(Run)) if (value) k.SetValue("Cat Cursor", "\"" + Program.Exe + "\" --background"); else k.DeleteValue("Cat Cursor", false); }
     }
+    /// If auto-start was previously registered for an older copy in another folder, point it to this newer copy.
+    public void RefreshLoginPath()
+    {
+        if (Environment.GetEnvironmentVariable("CATCURSOR_DIR") != null) return;
+        try
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(Run, true))
+                if (k?.GetValue("Cat Cursor") is string s && s.IndexOf(Program.Exe, StringComparison.OrdinalIgnoreCase) < 0)
+                    k.SetValue("Cat Cursor", "\"" + Program.Exe + "\" --background");
+        }
+        catch { }
+    }
 }

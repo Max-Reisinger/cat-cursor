@@ -40,17 +40,49 @@ static class Program
         }
     }
 
+    static bool TakeOverOtherCopy(Mutex one)
+    {
+        int me = Process.GetCurrentProcess().Id;
+        var others = new List<Process>();
+        bool samePathRunning = false;
+        foreach (var p in Process.GetProcesses())
+        {
+            if (p.Id == me) { p.Dispose(); continue; }
+            string name;
+            try { name = p.ProcessName ?? ""; } catch { p.Dispose(); continue; }
+            if (name.IndexOf("Cat", StringComparison.OrdinalIgnoreCase) < 0 || name.IndexOf("Cursor", StringComparison.OrdinalIgnoreCase) < 0) { p.Dispose(); continue; }
+            string path = null;
+            try { path = p.MainModule?.FileName; } catch { }
+            if (path != null && string.Equals(Path.GetFullPath(path), Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase)) { samePathRunning = true; p.Dispose(); continue; }
+            others.Add(p);
+        }
+        if (samePathRunning || others.Count == 0) { foreach (var p in others) p.Dispose(); return false; }
+        foreach (var p in others)
+        {
+            try { p.Kill(); p.WaitForExit(1500); } catch { }
+            finally { p.Dispose(); }
+        }
+        try { return one.WaitOne(2000); }
+        catch (AbandonedMutexException) { return true; }
+    }
+
     static int Run(string[] args)
     {
         using (var one = new Mutex(true, Id, out bool first)) using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, Id + ".Show"))
         {
-            if (!first) { show.Set(); return 0; }       // already running: just open its window
+            if (!first)
+            {
+                if (!TakeOverOtherCopy(one)) { show.Set(); return 0; }       // same copy already running: just open its window
+                SystemPointer.Restore(true);                                 // took over from an older/other copy
+            }
             AppDomain.CurrentDomain.UnhandledException += (o, e) => SystemPointer.Restore(true);
             AppDomain.CurrentDomain.ProcessExit += (o, e) => SystemPointer.Restore();
             Process.Start(new ProcessStartInfo(Exe, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false });
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-            var model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
+            var model = new Model();
+            model.RefreshLoginPath();
+            var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
             model.Toggled += () => { if (model.set.enabled) overlay.Start(); else overlay.Stop(); };
             if (model.set.enabled) overlay.Start();
             if (!args.Contains("--background")) tray.OpenStudio();
