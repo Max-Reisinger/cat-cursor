@@ -389,8 +389,6 @@ sealed class Studio : Window
         void SyncUpdate()
         {
             if (Updater.Shared.State == Updater.Kind.Checking) verBtn.Content = L("update.checking");
-            else if (Updater.Shared.State == Updater.Kind.Downloading) verBtn.Content = L("update.downloading", "pct", ((int)(Updater.Shared.Progress * 100)).ToString());
-            else if (Updater.Shared.State == Updater.Kind.Installing) verBtn.Content = L("update.installing");
             else if (Updater.Shared.State == Updater.Kind.UpToDate) verBtn.Content = L("update.latest");
             else if (Updater.Shared.Available is Updater.Release rel) verBtn.Content = L("update.found", "version", "v" + rel.Version);
             else verBtn.Content = L("update.check");

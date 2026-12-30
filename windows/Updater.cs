@@ -10,7 +10,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-/// Checks GitHub Releases for newer Windows builds and performs one-click in-place self-updates.
+/// Checks GitHub Releases for newer Windows builds and opens the trusted browser download link on user confirmation.
 sealed class Updater
 {
     public static readonly Updater Shared = new Updater();
@@ -26,11 +26,10 @@ sealed class Updater
         public Uri DownloadURL, PageURL;
     }
 
-    public enum Kind { Idle, Checking, UpToDate, Available, Downloading, Installing, Failed }
+    public enum Kind { Idle, Checking, UpToDate, Available, Failed }
 
     public Kind State { get; private set; } = Kind.Idle;
     public Release Available { get; private set; }
-    public double Progress { get; private set; }
     public string Error { get; private set; }
     public event Action Changed;
 
@@ -44,12 +43,12 @@ sealed class Updater
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            if (v == null) return "2.0";
+            if (v == null) return "2.0.1";
             return v.Build > 0 ? $"{v.Major}.{v.Minor}.{v.Build}" : $"{v.Major}.{v.Minor}";
         }
     }
 
-    /// Compares semantic versions like "v2.0" vs "1.9.1".
+    /// Compares semantic versions like "v2.0.1" vs "2.0".
     public static bool IsNewer(string remote, string current)
     {
         int[] Parts(string s)
@@ -102,7 +101,7 @@ sealed class Updater
 
     public void Check(bool manual)
     {
-        if (State == Kind.Downloading || State == Kind.Installing) return;
+        if (State == Kind.Checking) return;
         if (manual) { State = Kind.Checking; Error = null; Notify(); }
 
         ThreadPool.QueueUserWorkItem(_ =>
@@ -188,102 +187,12 @@ sealed class Updater
         else if (res == DialogResult.Cancel) { SkippedTag = rel.Tag; Available = null; State = Kind.Idle; Notify(); }
     }
 
-    static bool CanWriteDir(string dir)
-    {
-        try
-        {
-            string probe = Path.Combine(dir, ".catcursor-write-test-" + Guid.NewGuid().ToString("N"));
-            File.WriteAllText(probe, "ok");
-            File.Delete(probe);
-            return true;
-        }
-        catch { return false; }
-    }
-
+    /// Safe update mode: opens the trusted GitHub Release download URL in the user's browser (no self-modifying scripts).
     public void Install(Release rel)
     {
         if (rel == null) return;
-        if (!IsTrustedURL(rel.DownloadURL)) { Process.Start(new ProcessStartInfo(rel.PageURL.AbsoluteUri) { UseShellExecute = true }); return; }
-        string targetExe = Program.Exe, dir = Path.GetDirectoryName(targetExe) ?? "";
-        if (!targetExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !CanWriteDir(dir))
-        {
-            Process.Start(new ProcessStartInfo(rel.DownloadURL.AbsoluteUri) { UseShellExecute = true });
-            return;
-        }
-
-        State = Kind.Downloading; Progress = 0; Error = null; Notify();
-        ThreadPool.QueueUserWorkItem(_ =>
-        {
-            string tmpDir = Path.Combine(Path.GetTempPath(), "catcursor-update-" + Guid.NewGuid().ToString("N"));
-            try
-            {
-                Directory.CreateDirectory(tmpDir);
-                string newExe = Path.Combine(tmpDir, "Cat-Cursor-New.exe");
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(rel.DownloadURL);
-                req.UserAgent = "CatCursor/" + CurrentVersion;
-                req.Timeout = 30000;
-                using (var resp = (HttpWebResponse)req.GetResponse())
-                using (var src = resp.GetResponseStream())
-                using (var dst = File.Create(newExe))
-                {
-                    long total = resp.ContentLength, read = 0;
-                    var buf = new byte[32768];
-                    int n;
-                    while ((n = src.Read(buf, 0, buf.Length)) > 0)
-                    {
-                        dst.Write(buf, 0, n);
-                        read += n;
-                        double p = total > 0 ? Math.Min(1.0, Math.Max(0.0, (double)read / total)) : 0.2;
-                        if (Math.Abs(p - Progress) > 0.03) { Progress = p; Notify(); }
-                    }
-                }
-
-                // Verify PE header ("MZ") and reasonable binary size before swapping.
-                var fi = new FileInfo(newExe);
-                byte[] magic = new byte[2];
-                using (var fs = File.OpenRead(newExe)) fs.Read(magic, 0, 2);
-                if (fi.Length < 100000 || magic[0] != 0x4D || magic[1] != 0x5A)
-                {
-                    State = Kind.Failed; Error = Lang.L("update.failed"); Notify();
-                    Process.Start(new ProcessStartInfo(rel.PageURL.AbsoluteUri) { UseShellExecute = true });
-                    return;
-                }
-
-                State = Kind.Installing; Notify();
-                int pid = Process.GetCurrentProcess().Id;
-                string scriptPath = Path.Combine(tmpDir, "apply_update.cmd");
-                string script = "@echo off\r\n"
-                    + "setlocal\r\n"
-                    + "set PID=" + pid + "\r\n"
-                    + "set SRC=" + newExe + "\r\n"
-                    + "set DST=" + targetExe + "\r\n"
-                    + ":wait\r\n"
-                    + "tasklist /FI \"PID eq %PID%\" 2>NUL | find \"%PID%\" >NUL\r\n"
-                    + "if not errorlevel 1 (\r\n"
-                    + "  ping 127.0.0.1 -n 2 >NUL\r\n"
-                    + "  goto wait\r\n"
-                    + ")\r\n"
-                    + "for /L %%i in (1,1,15) do (\r\n"
-                    + "  copy /Y \"%SRC%\" \"%DST%\" >NUL 2>&1 && goto launch\r\n"
-                    + "  ping 127.0.0.1 -n 2 >NUL\r\n"
-                    + ")\r\n"
-                    + "goto end\r\n"
-                    + ":launch\r\n"
-                    + "start \"\" \"%DST%\"\r\n"
-                    + ":end\r\n"
-                    + "rmdir /S /Q \"" + tmpDir + "\" >NUL 2>&1\r\n";
-                File.WriteAllText(scriptPath, script, System.Text.Encoding.Default);
-
-                Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + scriptPath + "\"") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
-                var d = app?.Dispatcher;
-                if (d != null) d.BeginInvoke(new Action(() => app.Shutdown()));
-                else Environment.Exit(0);
-            }
-            catch (Exception ex)
-            {
-                State = Kind.Failed; Error = ex.Message; Notify();
-            }
-        });
+        var target = IsTrustedURL(rel.DownloadURL) ? rel.DownloadURL : ReleasesPage;
+        try { Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) { State = Kind.Failed; Error = ex.Message; Notify(); }
     }
 }
