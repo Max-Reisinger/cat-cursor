@@ -161,11 +161,12 @@ final class Animator {
             if animal == .lion { let u = fmod(time, 7.5); if u > 5.8 && u < 7.05 { return .closed } }
             return .open
         case .play:
+            if isLinePuppy { return fmod(t, 4.0) > 2.2 ? .happy : .open }
             if animal == .tiger && toy == .fish && fmod(t, 6.4) < 2.2 { return .happy }
             return toy.happy(t) ? .happy : (animal == .tiger && toy == .mouse && fmod(t, 5.6) < 2.8 ? .fierce : .open)
         case .fall: return .dizzy
         case .wake: return t < 0.55 ? .closed : .open
-        case .stretch: return t > 0.35 && t < 0.95 ? .closed : .open
+        case .stretch: return t > 0.35 && t < 0.95 ? (isLinePuppy ? .happy : .closed) : .open
         default: return .open
         }
     }
@@ -199,6 +200,7 @@ final class Animator {
     }
 
     private func target() -> Pose {
+        if isLinePuppy { return linePuppyTarget() }
         var p = Pose()
         let breathe = sin(time * 2.4)
         switch act {
@@ -474,6 +476,226 @@ final class Animator {
             return
         }
         loaf(&p)
+    }
+
+    // MARK: - Dedicated Standalone Line Puppy (线条小狗) 17-Action Animation System
+    /// Upright bipedal marshmallow-mascot rig & full 17-move choreography (zero cat animations reused!).
+    private func linePuppyTarget() -> Pose {
+        var p = Pose()
+        let breathe = sin(time * 2.8)
+        let w = phase * 2 * .pi
+
+        // Base upright chubby bipedal stance with clearly readable outstretched stubby arms & feet!
+        p.hip = V3(-2, 0, 22); p.chest = V3(2, 0, 39); p.head = V3(5, 0, 62)
+        p.hipR = 14.8; p.chestR = 13.0
+        p.fl = V3(6, 23, 27); p.fr = V3(6, -23, 27)     // clearly visible stubby little arms out on both sides!
+        p.hl = V3(0, 10.5, 4); p.hr = V3(0, -10.5, 4)   // clearly separated stubby standing feet!
+        p.tailBase = V3(-13, 0, -2); p.tailUp = 0.25; p.tailCurl = 0.15; p.tailSide = sin(time * 5.2) * 0.45; p.tailWave = 0.22
+        p.headPitch = 0.08; p.headRoll = 0
+
+        switch act {
+        case .idle:
+            // Bouncy standing marshmallow idle with visible side stubby arms swaying & happy wagging tail!
+            p.head.z += breathe * 1.1; p.chest.z += breathe * 0.6; p.squash = breathe * 0.025
+            p.fl = V3(7, 23.5, 27 + sin(time * 2.8) * 2.2)
+            p.fr = V3(7, -23.5, 27 - sin(time * 2.8) * 2.2)
+            p.headRoll = (animal == .maltese ? 0.08 : -0.05) + sin(time * 1.6) * 0.05
+            p.earBack = 0.12 + max(0, sin(time * 2.8)) * 0.10
+
+        case .walk:
+            // Iconic bipedal Line Puppy waddle! Wide swinging stubby arms + stepping stubby feet + bouncing ears!
+            let s = sin(w), c = cos(w)
+            p.hip = V3(-1, s * 2.2, 22 + abs(s) * 2.4)
+            p.chest = V3(3, -s * 1.6, 39 + abs(s) * 2.6)
+            p.head = V3(6, -s * 2.0, 62 + abs(s) * 2.8)
+            p.lift = abs(s) * 4.0
+            p.rollX = s * 0.14
+            p.headRoll = -s * 0.12; p.headPitch = 0.10
+            p.hl = V3(s * 14, 10.5, 4 + max(0, c) * 9.5)
+            p.hr = V3(-s * 14, -10.5, 4 + max(0, -c) * 9.5)
+            p.fl = V3(6 - s * 17, 23, 29 + max(0, -s) * 8)
+            p.fr = V3(6 + s * 17, -23, 29 + max(0, s) * 8)
+            p.earBack = 0.28 + abs(s) * 0.36
+            p.tailUp = 0.55; p.tailSide = sin(w * 2) * 0.75; p.tailWave = 0.40
+
+        case .run:
+            // Iconic Line Puppy meme sprint! Both stubby arms flung wide & high in the air, tiny rapid feet, tongue out!
+            let s = sin(w * 1.25), c = cos(w * 1.25)
+            p.hip = V3(-5, s * 2.5, 24); p.chest = V3(6, -s * 1.8, 40); p.head = V3(12, -s * 2.2, 61)
+            p.lift = abs(s) * 8.0; p.squash = s * 0.06
+            p.rollX = s * 0.18; p.headRoll = -s * 0.14; p.headPitch = 0.14
+            p.hl = V3(s * 18, 10.5, 4 + max(0, c) * 12)
+            p.hr = V3(-s * 18, -10.5, 4 + max(0, -c) * 12)
+            p.fl = V3(12 - s * 12, 27, 47 + c * 8)
+            p.fr = V3(12 + s * 12, -27, 47 - c * 8)
+            p.mouth = 0.62; p.earBack = 0.68 + abs(s) * 0.25
+            p.tailUp = 0.85; p.tailSide = sin(w * 3) * 0.9; p.tailWave = 0.55
+
+        case .sit:
+            // Plump upright sit matching reference 小金毛! Butt planted, front paws neat in front, tilted head!
+            let b = sin(time * 2.2)
+            p.hip = V3(-5, 0, 16); p.chest = V3(3, 0, 34 + b * 0.5); p.head = V3(7, 0, 56 + b * 0.7)
+            p.hipR = 17.5 + b * 0.2; p.chestR = 13.8
+            p.fl = V3(16, 8.0, 5); p.fr = V3(16, -8.0, 5)
+            p.hl = V3(1, 13.5, 4); p.hr = V3(1, -13.5, 4)
+            p.headRoll = (animal == .maltese ? 0.14 : -0.08) + sin(time * 1.4) * 0.05
+            p.tailBase = V3(-12, 0, -5); p.tailUp = animal == .maltese ? 0.28 : -0.10
+            p.tailSide = 0.90 + sin(time * 7.0) * 0.25; p.tailCurl = 0.15; p.tailWave = 0.30
+
+        case .loading:
+            // Cute waiting-for-treats sit: rhythmic alternating paw pats & bobbing head/ears!
+            let r = sin(time * 5.2)
+            p.hip = V3(-5, 0, 16); p.chest = V3(3, 0, 34); p.head = V3(7, -r * 2.4, 56)
+            p.hipR = 17.2; p.chestR = 13.8
+            p.fl = V3(22, 13, 22 + max(0, r) * 12); p.fr = V3(22, -13, 22 + max(0, -r) * 12)
+            p.hl = V3(1, 13.5, 4); p.hr = V3(1, -13.5, 4)
+            p.headRoll = r * 0.22; p.earBack = 0.22 + abs(r) * 0.25
+            p.tailSide = 0.85 + r * 0.35
+
+        case .sleep:
+            // Melted marshmallow pancake nap! Flat, cozy, ears splayed out, peaceful breathing.
+            let b = sin(time * 1.6)
+            if t < 0.4 {
+                p.hip = V3(-5, 0, 16); p.chest = V3(3, 0, 32); p.head = V3(7, 0, 52)
+                p.fl = V3(15, 9, 5); p.fr = V3(15, -9, 5); p.hl = V3(2, 12, 4); p.hr = V3(2, -12, 4)
+            } else {
+                p.hip = V3(-10, 0, 14 + b * 0.5); p.chest = V3(6, 0, 14); p.head = V3(16, 2, 21 + b * 0.5)
+                p.hipR = 17.5 + b * 0.4; p.chestR = 15.2; p.melt = 0.34; p.headRoll = 0.12; p.earBack = 0.42
+                p.fl = V3(24, 12, 4); p.fr = V3(24, -12, 4); p.hl = V3(-11, 13, 4); p.hr = V3(-11, -13, 4)
+                p.tailBase = V3(-12, 0, -5); p.tailUp = -0.08; p.tailSide = 0.92; p.tailCurl = 0.10; p.tailWave = 0
+            }
+
+        case .wake:
+            // Pop-up bipedal stretch wake!
+            if t < 0.25 {
+                p.hip = V3(-8, 0, 15); p.chest = V3(5, 0, 18); p.head = V3(13, 0, 28); p.melt = 0.25
+                p.fl = V3(20, 12, 5); p.fr = V3(20, -12, 5)
+            } else if t < 0.72 {
+                let k = sin((t - 0.25) / 0.47 * .pi)
+                p.squash = 0.14 * k; p.headPitch = 0.22 * k; p.mouth = 0.75 * k
+                p.fl = V3(6, 26, 52 + 12 * k); p.fr = V3(6, -26, 52 + 12 * k)
+                p.earBack = 0.45 * k
+            } else {
+                p.headRoll = sin(time * 28) * 0.24; p.earBack = 0.55
+            }
+
+        case .stretch:
+            // Standalone bipedal hands-to-the-sky big Y-stretch + yawn (clearly raised stubby arms!)
+            let k = sin(clamp01(t / 1.1) * .pi)
+            p.hip = V3(-2, 0, 22); p.chest = V3(2, 0, 41 + 3 * k); p.head = V3(4, 0, 64 + 4 * k)
+            p.squash = 0.15 * k; p.headPitch = 0.24 * k; p.mouth = 0.85 * k
+            p.fl = V3(5, 25 + 4 * k, 48 + 18 * k); p.fr = V3(5, -25 - 4 * k, 48 + 18 * k)
+            p.earBack = 0.40 * k; p.tailUp = 0.75
+
+        case .leftPaw, .rightPaw, .bothPaws:
+            // Exact reference-picture "伸小短手戳戳！" poke & double-pat!
+            let both = act == .bothPaws, hit: Float = 0.08
+            if t < hit {
+                p.squash = 0.09; p.lift = both ? 10 : 3
+                p.chest.z += 3; p.head.z += 4; p.earBack = 0.45
+                if both { p.fl = V3(12, 26, 52); p.fr = V3(12, -26, 52) }
+                else if act == .leftPaw { p.fl = V3(12, 27, 48); p.fr = V3(-2, -23, 25); p.headRoll = -0.14 }
+                else { p.fr = V3(12, -27, 48); p.fl = V3(-2, 23, 25); p.headRoll = 0.14 }
+            } else if t < 0.32 {
+                // Reach stubby arm STRAIGHT OUT forward to poke just like 小白 in the reference!
+                p.hip = V3(-4, 0, 22); p.chest = V3(7, 0, 37); p.head = V3(11, 0, 59)
+                p.squash = both ? -0.12 : -0.07; p.headPitch = 0.05; p.earBack = 0.32
+                if both {
+                    p.fl = V3(36, 13, 30); p.fr = V3(36, -13, 30); p.mouth = 0.55
+                } else if act == .leftPaw {
+                    p.fl = V3(39, 10, 36); p.fr = V3(-8, -23, 24); p.headRoll = 0.12; p.headYaw = 0.12
+                    p.hl = V3(8, 10.5, 4); p.hr = V3(-10, -10.5, 4)
+                } else {
+                    p.fr = V3(39, -10, 36); p.fl = V3(-8, 23, 24); p.headRoll = -0.12; p.headYaw = -0.12
+                    p.hr = V3(8, -10.5, 4); p.hl = V3(-10, 10.5, 4)
+                }
+                p.tailUp = 0.95; p.tailSide = sin(time * 22) * 0.7
+            }
+
+        case .drag:
+            // Tug-of-war drag! Leaning back pulling hard with BOTH outstretched arms & kicking feet!
+            let s = sin(w * 1.4), c = cos(w * 1.4)
+            p.hip = V3(-10, s * 1.8, 22); p.chest = V3(-4, -s * 1.2, 38); p.head = V3(-2, 0, 59)
+            p.headPitch = 0.22; p.headRoll = s * 0.10; p.earBack = 0.55; p.mouth = 0.35
+            p.fl = V3(34, 11, 31); p.fr = V3(34, -11, 31)
+            p.hl = V3(2 + s * 12, 10.5, 4 + max(0, c) * 7)
+            p.hr = V3(2 - s * 12, -10.5, 4 + max(0, -c) * 7)
+            p.tailUp = 0.75; p.tailSide = sin(w * 3) * 0.6
+
+        case .roll:
+            // Goofy bouncing marshmallow somersault!
+            p.hip = V3(-4, 0, 22); p.chest = V3(4, 0, 28); p.head = V3(6, 0, 34)
+            p.hipR = 17.0; p.chestR = 16.5
+            p.fl = V3(12, 20, 24); p.fr = V3(12, -20, 24); p.hl = V3(-4, 11, 10); p.hr = V3(-4, -11, 10)
+            p.earBack = 0.85; p.tuck = 0.8; p.rollY = rollAngle; p.mouth = 0.45
+
+        case .meow:
+            // Joyful bipedal jump + wide hands-up cheer + "汪汪！" bark!
+            let k = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
+            let hop = sin(clamp01(t / 0.45) * .pi)
+            p.lift = 10.0 * hop; p.squash = 0.10 * k
+            p.headPitch = 0.10 + 0.26 * k; p.head.z += 3 * k; p.mouth = k; p.earBack = 0.55 * k
+            p.fl = V3(10, 27, 36 + 22 * k); p.fr = V3(10, -27, 36 + 22 * k)
+            p.tailUp = 1.05; p.tailSide = sin(time * 24) * 0.85
+
+        case .purr:
+            // Iconic Line Puppy meme "疯狂贴贴举手摇摆舞" + clearly raised waving stubby arms + hearts!
+            let sw = sin(time * 12)
+            p.hip = V3(-3, sw * 2.5, 21); p.chest = V3(3, -sw * 2.0, 38); p.head = V3(6, -sw * 2.5, 60)
+            p.hipR = 16.0; p.chestR = 13.5
+            p.fl = V3(14, 26, 46 + sw * 9.0); p.fr = V3(14, -26, 46 - sw * 9.0)
+            p.hl = V3(1, 11, 4); p.hr = V3(1, -11, 4)
+            p.headRoll = sw * 0.24; p.headPitch = 0.15; p.mouth = 0.65; p.earBack = 0.48 + abs(sw) * 0.22
+            p.tailUp = 0.95; p.tailSide = sin(time * 20) * 0.85; p.tailWave = 0.45
+
+        case .fall:
+            // Spin dizzy then MELT FLAT into a squished white/tan marshmallow puddle (> <)!
+            if t < 0.65 {
+                let s = sin(w * 2)
+                p.lift = 6; p.fl = V3(8, 28, 48); p.fr = V3(8, -28, 48); p.earBack = 0.85; p.headRoll = s * 0.3
+            } else if t < 2.25 {
+                p.hip = V3(-10, 0, 14); p.chest = V3(7, 0, 14); p.head = V3(18, 0, 20)
+                p.hipR = 18.5; p.chestR = 16.5; p.melt = 0.88; p.earBack = 0.60; p.headPitch = -0.04
+                p.fl = V3(26, 18, 4); p.fr = V3(26, -18, 4); p.hl = V3(-14, 15, 4); p.hr = V3(-14, -15, 4)
+                p.tailUp = 0.05; p.tailSide = 0.35
+            } else {
+                p.hip = V3(-5, 0, 17); p.chest = V3(3, 0, 32); p.head = V3(7, 0, 52); p.melt = 0.15
+                p.fl = V3(14, 18, 16); p.fr = V3(14, -18, 16)
+            }
+
+        case .play:
+            // Dedicated Line Puppy bone-play choreography!
+            let u = fmod(t, 4.0)
+            if u < 2.2 {
+                let chomp = sin(t * 14)
+                p.hip = V3(-5, 0, 19); p.chest = V3(5, 0, 34); p.head = V3(13, chomp * 2.5, 52)
+                p.headPitch = -0.16; p.headRoll = chomp * 0.18; p.mouth = 0.45 + abs(chomp) * 0.35
+                p.fl = V3(32, 11, 18 + max(0, chomp) * 12); p.fr = V3(32, -11, 18 + max(0, -chomp) * 12)
+                p.hl = V3(0, 11, 4); p.hr = V3(0, -11, 4)
+                p.earBack = 0.32 + abs(chomp) * 0.24; p.tailUp = 0.9; p.tailSide = sin(t * 18) * 0.8
+            } else {
+                let q = (u - 2.2) / 1.8
+                let hop = abs(sin(q * 2 * .pi))
+                p.lift = hop * 12; p.squash = (hop - 0.3) * 0.12
+                p.fl = V3(10, 27, 46 + hop * 12); p.fr = V3(10, -27, 46 + hop * 12)
+                p.headRoll = sin(q * 4 * .pi) * 0.18; p.mouth = 0.72; p.earBack = 0.55 + hop * 0.25
+                p.tailUp = 1.0; p.tailSide = sin(t * 22) * 0.85
+            }
+        }
+
+        // Look gently toward the viewer when resting
+        let look = wrapAngle(-.pi / 2 - heading)
+        if [.idle, .sit, .loading, .sleep].contains(act) {
+            p.headYaw = max(-0.45, min(0.45, look))
+        }
+        if act == .idle || act == .walk || act == .run {
+            let bend = max(-1, min(1, turnRate * 0.08))
+            p.headYaw += bend * 0.30; p.headRoll -= bend * 0.14
+        }
+        if [.idle, .sit, .walk, .loading, .play].contains(act) {
+            if time > blinkAt { p.eyeOpen = 0 }
+        }
+        return p
     }
     private func loaf(_ p: inout Pose) {
         let b = sin(time * 1.6)

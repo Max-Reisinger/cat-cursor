@@ -72,10 +72,10 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     let compactW: Float = (isCat || isTiger) ? clamp01(1 - pose.tuck * 2) * (1 - smooth((rollMag - 0.05) / 0.2)) : 0
     let sitW: Float = compactW * smooth((24 - pose.hip.z) / 6) * smooth((pose.chest.z - 29) / 8)
     let hipPos = pose.hip
-    let axis = simd_normalize(pose.chest - hipPos)
+    let axis = simd_normalize(pose.chest - hipPos + V3(0, 0, 0.001))
     let dorsal = simd_normalize(V3(-axis.z, 0, axis.x) + V3(0, 0, 0.001))
-    let hr = pose.hipR * s.chub * (isCat ? mix(1.07, 1.18, sitW) : (isBigCat ? mix(1.05, 1.12, sitW) : (isLinePuppy ? 1.04 : 1)))
-    let cr = pose.chestR * s.chub * (isCat ? mix(1.06, 0.96, sitW) : (isBigCat ? mix(1.07, 0.98, sitW) : (isLinePuppy ? 1.04 : 1)))
+    let hr = pose.hipR * s.chub * (isCat ? mix(1.07, 1.18, sitW) : (isBigCat ? mix(1.05, 1.12, sitW) : (isLinePuppy ? 1.06 : 1)))
+    let cr = pose.chestR * s.chub * (isCat ? mix(1.06, 0.96, sitW) : (isBigCat ? mix(1.07, 0.98, sitW) : (isLinePuppy ? 1.02 : 1)))
     add(hipPos, hr, pose.chest, cr, .body, k: 0, up: dorsal)
     if sitW > 0.02 {
         // Wide smooth A-frame bell base when sitting; side=2 marks silhouette/shading helper so longitudinal markings stay on pr[0].
@@ -199,9 +199,9 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
 
     // Legs: shoulder -> knee -> paw
     func leg(_ root: V3, _ paw: V3, front: Bool) {
-        let bend: Float = front ? (isCat ? -1.2 : -2) : (isCat ? 3.2 : 4)
+        let bend: Float = isLinePuppy ? (front ? 1.5 : 0.8) : (front ? (isCat ? -1.2 : -2) : (isCat ? 3.2 : 4))
         let knee = simd_mix(root, paw, V3(repeating: 0.52)) + V3(bend, 0, 0)
-        let foot = paw + V3(isCat ? mix(1.8, 0.5, sitW) : 3.2, 0, 0)
+        let foot = paw + V3(isLinePuppy ? (front ? 1.2 : 2.2) : (isCat ? mix(1.8, 0.5, sitW) : 3.2), 0, 0)
         if isCat {
             let r0 = mix(front ? 8.6 : 9.8, 7.2, sitW)
             let r1 = mix(front ? 7.0 : 7.4, 6.4, sitW)
@@ -218,9 +218,13 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
             add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 4.0, t0: 0.5)
             add(paw, r2, foot, r2 - 0.15, .paw, k: 2.0)
         } else if isLinePuppy {
-            add(root, front ? 6.8 : 7.6, knee, 6.0, front ? .foreleg : .hindleg, k: 5.5, t1: 0.5)
-            add(knee, 6.0, paw, 5.6, front ? .forelow : .hindlow, k: 3.5, t0: 0.5)
-            add(paw, 5.6, foot, 5.4, .paw, k: 2.0)
+            // Dedicated upright Line Puppy stubby arms (front) & chubby stepping feet (hind) with crisp silhouette separation!
+            let r0: Float = front ? 5.6 : 6.6
+            let r1: Float = front ? 5.2 : 5.8
+            let r2: Float = front ? 5.0 : 5.6
+            add(root, r0, knee, r1, front ? .foreleg : .hindleg, k: front ? 2.4 : 3.2, t1: 0.5)
+            add(knee, r1, paw, r2, front ? .forelow : .hindlow, k: 2.2, t0: 0.5)
+            add(paw, r2, foot, r2 - 0.1, .paw, k: 1.5)
         } else {
             add(root, front ? 8 : 9.4, knee, 6.7, front ? .foreleg : .hindleg, k: 6, t1: 0.5)
             add(knee, 6.7, paw, 6, front ? .forelow : .hindlow, k: 4, t0: 0.5)
@@ -236,12 +240,20 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     let frPos = pose.fr + V3(0, -fSpread, 0) + sitFootLift
     let hlPos = pose.hl + V3(0, hSpread, 0) + sitHindLift
     let hrPos = pose.hr + V3(0, -hSpread, 0) + sitHindLift
-    let shY: Float = isCat ? 6.2 : 6.0
-    let hipY: Float = isCat ? 7.0 : 7.0
-    leg(pose.chest + V3(0, shY + fSpread * 0.5, -3), flPos, front: true)
-    leg(pose.chest + V3(0, -shY - fSpread * 0.5, -3), frPos, front: true)
-    leg(hipPos + V3(-1, hipY + hSpread * 0.5, -3), hlPos, front: false)
-    leg(hipPos + V3(-1, -hipY - hSpread * 0.5, -3), hrPos, front: false)
+    if isLinePuppy {
+        // Side-mounted stubby arms on upper chest & clearly spaced bottom feet under hips!
+        leg(pose.chest + V3(3, 12.0 * s.chub, -1), flPos, front: true)
+        leg(pose.chest + V3(3, -12.0 * s.chub, -1), frPos, front: true)
+        leg(hipPos + V3(0, 9.2 * s.chub, -5), hlPos, front: false)
+        leg(hipPos + V3(0, -9.2 * s.chub, -5), hrPos, front: false)
+    } else {
+        let shY: Float = isCat ? 6.2 : 6.0
+        let hipY: Float = isCat ? 7.0 : 7.0
+        leg(pose.chest + V3(0, shY + fSpread * 0.5, -3), flPos, front: true)
+        leg(pose.chest + V3(0, -shY - fSpread * 0.5, -3), frPos, front: true)
+        leg(hipPos + V3(-1, hipY + hSpread * 0.5, -3), hlPos, front: false)
+        leg(hipPos + V3(-1, -hipY - hSpread * 0.5, -3), hrPos, front: false)
+    }
 
     // Tail
     var tp = hipPos + pose.tailBase, el = pose.tailUp, sd = pose.tailSide
@@ -294,8 +306,8 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     switch s.accessory {
     case .none: break
     case .collar, .bow:
-        let n = simd_mix(pose.chest, headPos, V3(repeating: isCat || isBigCat ? 0.34 : 0.42)), f = simd_normalize(headPos - pose.chest)
-        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isBigCat ? 15.2 : (isCat ? 14.2 : 12.6)) * max(s.chub, hs)
+        let n = simd_mix(pose.chest, headPos, V3(repeating: isLinePuppy ? 0.44 : (isCat || isBigCat ? 0.34 : 0.42))), f = simd_normalize(headPos - pose.chest)
+        let fw = simd_normalize(V3(f.z, 0, -f.x) + V3(0.001, 0, 0)), r = (isLinePuppy ? 15.2 : (isBigCat ? 15.2 : (isCat ? 14.2 : 12.6))) * max(s.chub, hs)
         var prev = n + fw * r * 0.9
         for i in 1...10 {
             let a = Float(i) / 10 * 2 * .pi, q = n + (fw * cos(a) * 0.9 + V3(0, 1, 0) * sin(a)) * r

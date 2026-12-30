@@ -125,11 +125,19 @@ enum SelfTest {
         check("updater trusted URLs", Updater.isTrustedURL(Updater.fallbackDownload) && !Updater.isTrustedURL(URL(string: "http://github.com/a/b.zip")!) && !Updater.isTrustedURL(URL(string: "https://evil.example.com/a.zip")!))
         // Felines, Line Puppies & Heroes
         check("built-ins and heroes", Style.builtins.allSatisfy { [.cat, .tiger, .lion, .maltese, .golden].contains($0.animal) } && Style.builtins.filter { $0.power != .none }.count == 2)
-        // Line Puppy melt & wiggle habits
+        // Line Puppy dedicated bipedal rig & moves
         for (sp, name) in [(Animal.maltese, "maltese"), (Animal.golden, "golden")] {
             let pf = fresh(); pf.animal = sp
+            _ = run(0.8, pf) { _, _ in at(500, 500) }
+            check("\(name) stands upright in idle", pf.anim.pose.fl.z > 20 && pf.anim.pose.chest.z > 34)
             let pm = run(1.8, pf) { t, _ in at(500 + 150 * CGFloat(sin(t * 2 * .pi * 4)), 500) }
             check("\(name) melts on hard shake", pm.contains(.fall))
+            let pa = Animator(); pa.animal = sp; var worstLP: Float = 0
+            for act in Act.allCases {
+                pa.play(act, restart: true)
+                for _ in 0..<40 { pa.step(1 / 60); worstLP = max(worstLP, simd_length(pa.pose.head), simd_length(pa.pose.fl), simd_length(pa.pose.hl)) }
+            }
+            check("\(name) all 17 moves hold together", worstLP < 95, "\(worstLP)")
         }
         // Tiger & Lion habit behaviors
         for (sp, name) in [(Animal.tiger, "tiger"), (Animal.lion, "lion")] {

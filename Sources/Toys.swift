@@ -117,8 +117,21 @@ enum Plaything: String, CaseIterable, Identifiable {
     // ---- drawings
     static func draw(_ c: CGContext, _ a: Animator) {
         let s = a.toy.spot(a.toyTime), h = a.heading, k = CGFloat(a.toyShow)
+        let isLP = a.animal == .maltese || a.animal == .golden
+        var sp = s.p, sturn = s.turn
+        if isLP {
+            // Line Puppy专属玩具位置：跟小狗拍骨头 + 欢呼抛接的 4s 节拍完全同步！
+            let u = fmod(a.toyTime, 4.0)
+            if u < 2.2 {
+                let b = abs(sin(a.toyTime * 7))
+                sp = V3(37, sin(a.toyTime * 7) * 6, 8 + b * 8); sturn = sin(a.toyTime * 7) * 0.35
+            } else {
+                let q = (u - 2.2) / 1.8, arc = 4 * frac(q * 2) * (1 - frac(q * 2))
+                sp = V3(35, sin(q * 4 * .pi) * 8, 12 + arc * 34); sturn = q * 4 * .pi
+            }
+        }
         func on(_ v: V3) -> CGPoint { CGPoint(x: 120 + CGFloat(v.x * cos(h) - v.y * sin(h)), y: 58 + CGFloat((v.x * sin(h) + v.y * cos(h)) * 0.42 + v.z * 0.9075)) }
-        let p = on(s.p), low = on(V3(s.p.x, s.p.y, 0)), far = max(0.4, 1 - CGFloat(s.p.z) / 90)
+        let p = on(sp), low = on(V3(sp.x, sp.y, 0)), far = max(0.4, 1 - CGFloat(sp.z) / 90)
         // Tiger water-splashing puddle & animated droplets when playing with fish!
         if a.animal == .tiger && a.toy == .fish {
             let u = fmod(a.toyTime, 6.4)
@@ -145,9 +158,9 @@ enum Plaything: String, CaseIterable, Identifiable {
             for i in 0..<14 { let f = CGFloat(i) / 14, g = CGFloat(i + 1) / 14; c.setStrokeColor(NSColor(hex: "8A6A5A").withAlphaComponent((1 - f) * 0.9 * k).cgColor); c.setLineWidth(1.3)
                 func at(_ q: CGFloat) -> CGPoint { CGPoint(x: p.x + (top.x - p.x) * q * q, y: p.y + (top.y - p.y) * q) }; c.move(to: at(f)); c.addLine(to: at(g)); c.strokePath() }
         }
-        c.saveGState(); c.translateBy(x: p.x, y: p.y); c.scaleBy(x: k * (s.back ? -1 : 1), y: k); c.rotate(by: CGFloat(s.turn) * (cos(h) <= 0 ? -1 : 1))
-        if (a.animal == .maltese || a.animal == .golden) && (a.toy == .yarn || a.toy == .fish) {
-            // Iconic comic hand-drawn puppy bone!
+        c.saveGState(); c.translateBy(x: p.x, y: p.y); c.scaleBy(x: k * (s.back && !isLP ? -1 : 1), y: k); c.rotate(by: CGFloat(sturn) * (cos(h) <= 0 ? -1 : 1))
+        if isLP {
+            // Iconic comic hand-drawn puppy bone for all Line Puppy play!
             let pts: [CGRect] = [CGRect(x: -8.5, y: -2.8, width: 17, height: 5.6), CGRect(x: -11.5, y: -5.6, width: 6.2, height: 6.2), CGRect(x: -11.5, y: -0.6, width: 6.2, height: 6.2), CGRect(x: 5.3, y: -5.6, width: 6.2, height: 6.2), CGRect(x: 5.3, y: -0.6, width: 6.2, height: 6.2)]
             c.setStrokeColor(NSColor(hex: "FAFAF7").cgColor); c.setLineWidth(3.6); for r in pts { c.strokeEllipse(in: r) }
             c.setStrokeColor(NSColor(hex: "1B1919").cgColor); c.setLineWidth(2.4); for r in pts { c.strokeEllipse(in: r) }
