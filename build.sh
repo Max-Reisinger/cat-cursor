@@ -43,8 +43,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 cp -R Sounds Languages "$APP/Contents/Resources/"; rm -f "$APP"/Contents/Resources/Languages/*.{py,md}(N)
 codesign --force --deep --sign - -r='designated => identifier "local.catcursor"' "$APP"
-ditto -c -k --keepParent "$APP" build/Cat-Cursor.zip
-[[ "${1:-}" == "--no-install" ]] && { echo "Built: build/Cat-Cursor.zip"; exit 0; }
+ditto -c -k --keepParent "$APP" build/Cat-Cursor-Mac.zip
+[[ "${1:-}" == "--no-install" ]] && { echo "Built: build/Cat-Cursor-Mac.zip"; exit 0; }
 mkdir -p ~/Applications
 pkill -x CatCursor 2>/dev/null || true
 rm -rf ~/Applications/"Cat Cursor.app"

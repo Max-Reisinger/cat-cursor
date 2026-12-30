@@ -6,7 +6,7 @@
 
 ![Cat Cursor 实时互动演示](docs/demo.gif)
 
-**[下载 macOS 通用版（Cat-Cursor.zip）](https://github.com/Max-Reisinger/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · 支持 macOS 14 及以上（Apple Silicon & Intel 通用） · [查看全部版本](https://github.com/Max-Reisinger/cat-cursor/releases)
+**[下载 macOS 通用版（Cat-Cursor-Mac.zip）](https://github.com/Max-Reisinger/cat-cursor/releases/latest/download/Cat-Cursor-Mac.zip)** · **[下载 Windows 免安装版（Cat-Cursor-Windows.exe）](https://github.com/Max-Reisinger/cat-cursor/releases/latest/download/Cat-Cursor-Windows.exe)** · [查看全部版本](https://github.com/Max-Reisinger/cat-cursor/releases)
 
 ---
 
@@ -94,7 +94,7 @@
 
 ### macOS 安装（推荐）
 
-1. 下载最新安装包：[Cat-Cursor.zip](https://github.com/Max-Reisinger/cat-cursor/releases/latest/download/Cat-Cursor.zip)（支持 macOS 14+，Apple Silicon 与 Intel 通用）。
+1. 下载最新安装包：[Cat-Cursor-Mac.zip](https://github.com/Max-Reisinger/cat-cursor/releases/latest/download/Cat-Cursor-Mac.zip)（支持 macOS 14+，Apple Silicon 与 Intel 通用）。
 2. 解压后将 **Cat Cursor.app** 拖入「应用程序（Applications）」文件夹并打开。
 3. **首次打开提示**：由于本开源项目未经过付费 Apple 开发者账号公证，首次打开若被系统拦截，前往 **系统设置 → 隐私与安全性**，下滑点击 **仍要打开** 即可（只需操作一次）。
 

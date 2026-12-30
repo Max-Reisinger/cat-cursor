@@ -6,7 +6,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = Updater()
     static let repo = "Max-Reisinger/cat-cursor"
     static let latestAPI = URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!
-    static let fallbackDownload = URL(string: "https://github.com/\(repo)/releases/latest/download/Cat-Cursor.zip")!
+    static let fallbackDownload = URL(string: "https://github.com/\(repo)/releases/latest/download/Cat-Cursor-Mac.zip")!
     static let releasesPage = URL(string: "https://github.com/\(repo)/releases")!
     static let allowedHosts: Set<String> = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "codeload.github.com"]
 
